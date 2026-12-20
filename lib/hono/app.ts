@@ -1,0 +1,1784 @@
+import { Hono, type Context } from 'hono';
+import { z } from 'zod';
+import { DEFAULT_MERCHANT_ID, GatewayRepository } from '../db/repository';
+import {
+  consumeOAuthStateEntry,
+  createAdminSessionToken,
+  createOAuthStateEntry,
+  createSignedUserSessionToken,
+  decryptSettingSecret,
+  encryptSettingSecret,
+  generateShortId,
+  getClaimedAdminPasscodeHash,
+  hashPasscode,
+  isAllowedBrandingAssetUrl,
+  normalizeBdPhone,
+  normalizeTrxId,
+  OAUTH_STATE_COOKIE_NAME,
+  parseCookieHeader,
+  sanitizeUploadedSvg,
+  setClaimedAdminPasscodeHash,
+  timingSafeEqualString,
+  USER_SESSION_COOKIE_NAME,
+  validateSafeExternalUrl,
+  verifyAdminSessionToken,
+  verifyPasscode,
+  verifySignedUserSessionToken,
+} from '../security';
+import { isValidBep20Address, normalizeTxHash, normalizeWalletAddress } from '../bep20';
+import { buildSampleSmsBody, parseBangladeshMfsSms } from '../sms-parser';
+import type { HonoAppEnv, PaymentProvider } from '../types';
+
+const providerSchema = z.enum(['bkash', 'nagad', 'rocket']);
+const methodSchema = z.enum(['MFS', 'USDT_BEP20']);
+
+const createPaymentSchema = z.object({
+  method: methodSchema.optional().default('MFS'),
+  amount_bdt: z.coerce.number().positive().max(500000),
+  amount_usdt: z.coerce.number().positive().max(100000).optional(),
+  provider: providerSchema.default('bkash'),
+  source_site: z.string().trim().max(80).optional(),
+  customer_name: z.string().trim().max(120).optional().default(''),
+  customer_phone: z.string().trim().max(24).optional().default(''),
+  redirect_url: z.string().trim().max(500).optional().default(''),
+  expires_in_minutes: z.coerce.number().int().min(5).max(180).optional().default(30),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+});
+
+const verifyPaymentSchema = z.object({
+  invoice_id: z.string().trim().min(1).max(80).optional(),
+  track_id: z.string().trim().min(1).max(80).optional(),
+  trx_id: z.string().trim().min(6).max(32),
+  amount_bdt: z.coerce.number().positive().max(500000),
+  provider: providerSchema,
+});
+
+const verifyBep20Schema = z.object({
+  invoice_id: z.string().trim().min(1).max(80).optional(),
+  track_id: z.string().trim().min(1).max(80).optional(),
+  tx_hash: z.string().trim().min(10).max(100),
+});
+
+const adminSettingsSchema = z.object({
+  bep20_wallet_address: z.string().trim().max(100).optional(),
+  bep20_api_url: z.string().trim().max(300).optional(),
+  usdt_bdt_rate: z.coerce.number().positive().max(10000).optional(),
+  site_name: z.string().trim().min(1).max(80).optional(),
+  site_tagline: z.string().trim().max(160).optional(),
+  site_url: z.string().trim().max(260).optional(),
+  logo_url: z.string().trim().max(2_500_000).optional(),
+  favicon_url: z.string().trim().max(2_500_000).optional(),
+  google_auth_enabled: z.boolean().optional(),
+  google_client_id: z.string().trim().max(240).optional(),
+  google_client_secret: z.string().trim().max(240).optional(),
+  clear_google_client_secret: z.boolean().optional(),
+});
+
+const authLoginSchema = z.object({
+  email: z.string().trim().email().max(160),
+  password: z.string().min(6).max(128),
+});
+
+const authSignupSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  business_name: z.string().trim().max(100).optional(),
+  email: z.string().trim().email().max(160),
+  password: z.string().min(8).max(128),
+});
+
+const smsWebhookSchema = z.object({
+  sender_address: z.string().trim().max(64).optional().default(''),
+  body: z.string().trim().min(8).max(1000),
+  provider: providerSchema.optional(),
+  trx_id: z.string().trim().min(6).max(32).optional(),
+  amount_bdt: z.coerce.number().positive().max(500000).optional(),
+  sender_number: z.string().trim().max(24).optional(),
+});
+
+const heartbeatSchema = z.object({
+  battery_level: z.coerce.number().int().min(0).max(100).optional(),
+  app_version: z.string().trim().max(24).optional(),
+});
+
+const merchantSettingsSchema = z.object({
+  business_name: z.string().trim().min(2).max(120).optional(),
+  bkash_number: z.string().trim().max(20).optional(),
+  nagad_number: z.string().trim().max(20).optional(),
+  rocket_number: z.string().trim().max(20).optional(),
+  webhook_url: z.string().trim().max(500).optional(),
+});
+
+const createApiKeySchema = z.object({
+  label: z.string().trim().min(2).max(80),
+  rotate_key_id: z.string().trim().max(80).optional(),
+});
+
+const registerDeviceSchema = z.object({
+  device_name: z.string().trim().min(2).max(80),
+  sim_slot: z.string().trim().min(2).max(60).default('SIM 1'),
+});
+
+const simulateSmsSchema = z.object({
+  provider: providerSchema,
+  amount_bdt: z.coerce.number().positive().max(500000),
+  trx_id: z.string().trim().min(6).max(24).optional(),
+  sender_number: z.string().trim().max(24).optional(),
+});
+
+const adminPasscodeSchema = z.object({
+  passcode: z.string().min(6).max(128),
+});
+
+const adminManualMatchSchema = z.object({
+  invoice_id: z.string().trim().max(80).optional(),
+});
+
+const adminDeviceStatusSchema = z.object({
+  status: z.enum(['online', 'offline', 'revoked']),
+});
+
+const adminBlacklistSchema = z.object({
+  entry_type: z.enum(['sender', 'trx_id']),
+  value: z.string().trim().min(6).max(32),
+  reason: z.string().trim().max(200).optional().default('Flagged by admin'),
+});
+
+function isLocalHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return lower === 'localhost' || lower === '127.0.0.1' || lower === '0.0.0.0' || lower === '::1';
+}
+
+function resolveSiteOrigin(c: Context<HonoAppEnv>, siteUrlOverride?: string): string {
+  const override = (siteUrlOverride ?? '').trim();
+  if (override) {
+    const check = validateSafeExternalUrl(override);
+    if (check.ok && check.url) {
+      return new URL(check.url).origin;
+    }
+  }
+
+  const reqUrl = new URL(c.req.url);
+  if (!isLocalHostname(reqUrl.hostname)) {
+    return reqUrl.origin;
+  }
+
+  const configured = (c.env?.APP_URL ?? process.env.APP_URL ?? '').trim();
+  if (configured && configured.startsWith('http') && !configured.includes('MY_APP_URL')) {
+    try {
+      return new URL(configured).origin;
+    } catch {
+      // fall through
+    }
+  }
+
+  const fwdHost = c.req.header('x-forwarded-host')?.split(',')[0]?.trim();
+  if (fwdHost && !isLocalHostname(fwdHost.split(':')[0])) {
+    const fwdProto = c.req.header('x-forwarded-proto')?.split(',')[0]?.trim() || 'https';
+    return `${fwdProto}://${fwdHost}`;
+  }
+
+  return reqUrl.origin;
+}
+
+function getEncryptionSecretMaterial(c: Context<HonoAppEnv>): string {
+  return (
+    c.env?.SETTINGS_ENCRYPTION_KEY ??
+    process.env.SETTINGS_ENCRYPTION_KEY ??
+    c.env?.ADMIN_PASSCODE ??
+    process.env.ADMIN_PASSCODE ??
+    ''
+  ).trim();
+}
+
+function buildCookieHeader(
+  name: string,
+  value: string,
+  options: { path?: string; maxAge?: number; httpOnly?: boolean; secure?: boolean; sameSite?: 'None' | 'Lax' }
+): string {
+  const parts = [`${name}=${encodeURIComponent(value)}`];
+  parts.push(`Path=${options.path ?? '/'}`);
+  if (typeof options.maxAge === 'number') parts.push(`Max-Age=${options.maxAge}`);
+  if (options.httpOnly !== false) parts.push('HttpOnly');
+  if (options.secure !== false) parts.push('Secure');
+  parts.push(`SameSite=${options.sameSite ?? 'None'}`);
+  return parts.join('; ');
+}
+
+function renderOAuthCallbackHtml(success: boolean, redirectTarget: string, errorMessage?: string): string {
+  const payload = success
+    ? { type: 'OAUTH_AUTH_SUCCESS' }
+    : { type: 'OAUTH_AUTH_ERROR', error: errorMessage || 'Sign-in could not be completed.' };
+  const safeJson = JSON.stringify(payload).replace(/</g, '\\u003c');
+  const safeTarget = JSON.stringify(redirectTarget).replace(/</g, '\\u003c');
+  const statusText = success
+    ? 'Sign-in complete. Returning to your workspace...'
+    : 'Sign-in could not be completed. You may close this window and try again.';
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Signing In</title>
+  </head>
+  <body style="font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8fafc;color:#0f172a;">
+    <p style="font-size:14px;">${statusText}</p>
+    <script>
+      (function () {
+        var msg = ${safeJson};
+        if (window.opener) {
+          window.opener.postMessage(msg, window.location.origin);
+          window.close();
+        } else {
+          window.location.href = ${safeTarget};
+        }
+      })();
+    </script>
+  </body>
+</html>`;
+}
+
+function arrayBufferToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function getClientIp(c: Context<HonoAppEnv>): string {
+  const cfIp = c.req.header('cf-connecting-ip')?.trim();
+  if (cfIp) return cfIp;
+  const xff = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
+  if (xff) return xff;
+  return '127.0.0.1';
+}
+
+function getEnvAdminPasscode(c: Context<HonoAppEnv>): string {
+  const raw = c.env?.ADMIN_PASSCODE ?? process.env.ADMIN_PASSCODE ?? '';
+  return raw.trim();
+}
+
+function getUpdateConfig(c: Context<HonoAppEnv>) {
+  const appVersion = (c.env?.APP_VERSION ?? process.env.APP_VERSION ?? '1.0.0').trim() || '1.0.0';
+  const packageSlug = (c.env?.PACKAGE_SLUG ?? process.env.PACKAGE_SLUG ?? '').trim();
+  const masterPanelUrl = (c.env?.MASTER_PANEL_URL ?? process.env.MASTER_PANEL_URL ?? '').trim();
+  const deploymentUpdateToken = (
+    c.env?.DEPLOYMENT_UPDATE_TOKEN ??
+    process.env.DEPLOYMENT_UPDATE_TOKEN ??
+    ''
+  ).trim();
+  return { appVersion, packageSlug, masterPanelUrl, deploymentUpdateToken };
+}
+
+function normalizeVersionText(raw: unknown, fallback = ''): string {
+  if (typeof raw !== 'string') return fallback;
+  const cleaned = raw.trim().replace(/^v/i, '').slice(0, 32);
+  return /^[0-9A-Za-z._+-]+$/.test(cleaned) ? cleaned : fallback;
+}
+
+function sanitizeReleaseNotes(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/\b(github|git|repo|repository|workflow|actions|commit|branch|pull request|cloudflare|worker|workers|d1|sqlite|hono)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 260);
+}
+
+async function requireAdminBearer(c: Context<HonoAppEnv>): Promise<boolean> {
+  const auth = c.req.header('authorization') ?? '';
+  if (!auth.startsWith('Bearer ')) return false;
+  const token = auth.slice(7).trim();
+  return verifyAdminSessionToken(token);
+}
+
+function getRepo(c: Context<HonoAppEnv>): GatewayRepository {
+  return new GatewayRepository(c.env?.DB);
+}
+
+export const apiApp = new Hono<HonoAppEnv>().basePath('/api');
+
+// Global middleware: strict Cache-Control: no-store on ALL dynamic APIs + Request ID
+apiApp.use('*', async (c: Context<HonoAppEnv>, next) => {
+  const requestId = generateShortId('req');
+  c.set('requestId', requestId);
+  await next();
+  c.header('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  c.header('Pragma', 'no-cache');
+  c.header('Expires', '0');
+  c.header('X-Request-Id', requestId);
+});
+
+apiApp.get('/health', async (c: Context<HonoAppEnv>) => {
+  return c.json({
+    ok: true,
+    service: 'takapulse-gateway',
+    version: '2.0',
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// ============================================================
+// PUBLIC VERIFICATION API v1
+// ============================================================
+
+apiApp.post('/v1/payment/create', async (c: Context<HonoAppEnv>) => {
+  const apiKeyHeader = c.req.header('x-api-key')?.trim();
+  if (!apiKeyHeader) {
+    return c.json({ ok: false, error: 'Missing X-API-Key header.' }, 401);
+  }
+
+  const repo = getRepo(c);
+  const auth = await repo.resolveApiKey(apiKeyHeader);
+  if (!auth) {
+    return c.json({ ok: false, error: 'Invalid or revoked X-API-Key.' }, 401);
+  }
+
+  c.set('merchantUserId', auth.user.id);
+  c.set('apiKeyId', auth.apiKey.id);
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON request body.' }, 400);
+  }
+
+  const parsed = createPaymentSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Validation failed.', details: parsed.error.issues }, 400);
+  }
+
+  const redirectCheck = validateSafeExternalUrl(parsed.data.redirect_url);
+  if (!redirectCheck.ok) {
+    return c.json({ ok: false, error: `Invalid redirect_url: ${redirectCheck.error}` }, 400);
+  }
+
+  const invoice = await repo.createInvoice({
+    userId: auth.user.id,
+    sourceSite: parsed.data.source_site || auth.apiKey.label,
+    method: parsed.data.method,
+    provider: parsed.data.provider,
+    amountBdt: parsed.data.amount_bdt,
+    amountUsdt: parsed.data.amount_usdt,
+    customerName: parsed.data.customer_name,
+    customerPhone: normalizeBdPhone(parsed.data.customer_phone),
+    redirectUrl: redirectCheck.url,
+    expiresInMinutes: parsed.data.expires_in_minutes,
+    metadata: parsed.data.metadata,
+  });
+
+  const gatewaySettings = await repo.getGatewaySettings();
+  const baseUrl = resolveSiteOrigin(c, gatewaySettings.site_url);
+  return c.json(
+    {
+      ok: true,
+      invoice_id: invoice.id,
+      track_id: invoice.track_id,
+      source_site: invoice.source_site,
+      method: invoice.method ?? 'MFS',
+      provider: invoice.provider,
+      amount_bdt: invoice.amount_bdt,
+      amount_usdt: invoice.amount_usdt ?? null,
+      status: invoice.status,
+      expires_at: invoice.expires_at,
+      checkout_url: `${baseUrl}/pay/${invoice.id}`,
+    },
+    201
+  );
+});
+
+apiApp.post('/v1/payment/verify', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const apiKeyHeader = c.req.header('x-api-key')?.trim();
+
+  let merchantUserId: string | undefined;
+  if (apiKeyHeader) {
+    const auth = await repo.resolveApiKey(apiKeyHeader);
+    if (!auth) {
+      return c.json({ ok: false, error: 'Invalid or revoked X-API-Key.' }, 401);
+    }
+    merchantUserId = auth.user.id;
+    c.set('merchantUserId', auth.user.id);
+    c.set('apiKeyId', auth.apiKey.id);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON request body.' }, 400);
+  }
+
+  const parsed = verifyPaymentSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Invalid verification payload.', details: parsed.error.issues }, 400);
+  }
+
+  const invoiceRef = parsed.data.invoice_id || parsed.data.track_id;
+  if (!merchantUserId && !invoiceRef) {
+    return c.json(
+      { ok: false, error: 'Provide X-API-Key or a valid invoice_id / track_id to verify.' },
+      401
+    );
+  }
+
+  const result = await repo.verifyPaymentAtomic({
+    invoiceIdOrTrackId: invoiceRef,
+    trxId: parsed.data.trx_id,
+    amountBdt: parsed.data.amount_bdt,
+    provider: parsed.data.provider,
+    userId: merchantUserId,
+    clientIp: getClientIp(c),
+  });
+
+  if (!result.ok) {
+    return c.json(
+      {
+        ok: false,
+        error: result.error,
+        cooldown_seconds: result.cooldown_seconds,
+      },
+      result.code as 400 | 403 | 404 | 409 | 410 | 422 | 429
+    );
+  }
+
+  return c.json({
+    ok: true,
+    verified: true,
+    trx_id: result.sms?.trx_id,
+    provider: result.sms?.provider,
+    amount_bdt: result.sms?.amount_bdt,
+    verified_at: result.invoice?.verified_at ?? result.sms?.matched_at,
+    invoice: result.invoice ?? null,
+  });
+});
+
+// ============================================================
+// PUBLIC API v2 — USDT BEP20 VERIFICATION (ZERO API KEY REQUIRED)
+// ============================================================
+
+apiApp.post('/v2/payment/verify/bep20', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const apiKeyHeader = c.req.header('x-api-key')?.trim();
+
+  let merchantUserId: string | undefined;
+  if (apiKeyHeader) {
+    const auth = await repo.resolveApiKey(apiKeyHeader);
+    if (!auth) {
+      return c.json({ ok: false, error: 'Invalid or revoked X-API-Key.' }, 401);
+    }
+    merchantUserId = auth.user.id;
+    c.set('merchantUserId', auth.user.id);
+    c.set('apiKeyId', auth.apiKey.id);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON request body.' }, 400);
+  }
+
+  const parsed = verifyBep20Schema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Provide invoice_id and a valid BEP20 tx_hash.' }, 400);
+  }
+
+  const invoiceRef = parsed.data.invoice_id || parsed.data.track_id;
+  if (!invoiceRef) {
+    return c.json({ ok: false, error: 'Missing invoice_id or track_id.' }, 400);
+  }
+
+  const result = await repo.verifyBep20PaymentAtomic({
+    invoiceIdOrTrackId: invoiceRef,
+    txHash: normalizeTxHash(parsed.data.tx_hash),
+    userId: merchantUserId,
+    clientIp: getClientIp(c),
+  });
+
+  if (!result.ok) {
+    return c.json(
+      {
+        ok: false,
+        error: result.error,
+        cooldown_seconds: result.cooldown_seconds,
+      },
+      result.code as 400 | 403 | 404 | 409 | 410 | 422 | 429 | 502
+    );
+  }
+
+  return c.json({
+    ok: true,
+    verified: true,
+    method: 'USDT_BEP20',
+    tx_hash: result.bep20_tx?.tx_hash,
+    sender: result.bep20_tx?.sender,
+    amount_usdt: result.bep20_tx?.amount_usdt,
+    verified_at: result.bep20_tx?.verified_at,
+    invoice: result.invoice ?? null,
+  });
+});
+
+// ============================================================
+// ANDROID SMS FORWARDER WEBHOOKS
+// ============================================================
+
+apiApp.post('/webhook/sms', async (c: Context<HonoAppEnv>) => {
+  const deviceToken =
+    c.req.header('x-device-token')?.trim() ||
+    c.req.header('authorization')?.replace(/^Bearer\s+/i, '').trim();
+
+  if (!deviceToken) {
+    return c.json({ ok: false, error: 'Missing X-Device-Token header.' }, 401);
+  }
+
+  const repo = getRepo(c);
+  const device = await repo.resolveDeviceToken(deviceToken);
+  if (!device) {
+    return c.json({ ok: false, error: 'Invalid or revoked Android device token.' }, 401);
+  }
+
+  c.set('deviceId', device.id);
+  c.set('merchantUserId', device.user_id);
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON webhook body.' }, 400);
+  }
+
+  const parsed = smsWebhookSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Invalid SMS webhook payload.', details: parsed.error.issues }, 400);
+  }
+
+  const autoParsed = parseBangladeshMfsSms(
+    parsed.data.body,
+    parsed.data.sender_address,
+    parsed.data.provider
+  );
+
+  const provider: PaymentProvider | undefined = parsed.data.provider ?? autoParsed?.provider;
+  const trxId = parsed.data.trx_id ? normalizeTrxId(parsed.data.trx_id) : autoParsed?.trx_id;
+  const amountBdt = parsed.data.amount_bdt ?? autoParsed?.amount_bdt;
+  const senderNumber = parsed.data.sender_number || autoParsed?.sender_number || 'Unknown';
+
+  if (!provider || !trxId || !amountBdt || amountBdt <= 0) {
+    return c.json(
+      {
+        ok: false,
+        error: 'Could not extract provider, TrxID, and BDT amount from SMS body.',
+      },
+      422
+    );
+  }
+
+  const saved = await repo.ingestSms({
+    deviceId: device.id,
+    userId: device.user_id,
+    provider,
+    senderAddress: parsed.data.sender_address || provider.toUpperCase(),
+    senderNumber,
+    trxId,
+    amountBdt,
+    rawBody: parsed.data.body,
+  });
+
+  if (!saved.ok) {
+    return c.json({ ok: false, error: saved.error }, saved.code as 403 | 409);
+  }
+
+  return c.json({ ok: true, sms: saved.sms }, 201);
+});
+
+apiApp.post('/webhook/heartbeat', async (c: Context<HonoAppEnv>) => {
+  const deviceToken =
+    c.req.header('x-device-token')?.trim() ||
+    c.req.header('authorization')?.replace(/^Bearer\s+/i, '').trim();
+
+  if (!deviceToken) {
+    return c.json({ ok: false, error: 'Missing X-Device-Token header.' }, 401);
+  }
+
+  const repo = getRepo(c);
+  const device = await repo.resolveDeviceToken(deviceToken);
+  if (!device) {
+    return c.json({ ok: false, error: 'Invalid or revoked Android device token.' }, 401);
+  }
+
+  let body: unknown = {};
+  try {
+    body = await c.req.json();
+  } catch {
+    body = {};
+  }
+
+  const parsed = heartbeatSchema.safeParse(body);
+  const updated = await repo.recordDeviceHeartbeat(
+    device.id,
+    parsed.success ? parsed.data.battery_level : undefined,
+    parsed.success ? parsed.data.app_version : undefined
+  );
+
+  return c.json({
+    ok: true,
+    device_id: updated?.id ?? device.id,
+    status: updated?.status ?? 'online',
+    last_heartbeat_at: updated?.last_heartbeat_at ?? new Date().toISOString(),
+  });
+});
+
+// ============================================================
+// PUBLIC HOSTED CHECKOUT LOOKUP & INSTANT DEMO INVOICE
+// ============================================================
+
+apiApp.get('/public/invoices/:invoiceId', async (c: Context<HonoAppEnv>) => {
+  const invoiceId = c.req.param('invoiceId');
+  const repo = getRepo(c);
+  const invoice = await repo.getPublicInvoice(invoiceId);
+  if (!invoice) {
+    return c.json({ ok: false, error: 'Invoice not found.' }, 404);
+  }
+  return c.json({ ok: true, invoice });
+});
+
+apiApp.post('/public/demo-invoice', async (c: Context<HonoAppEnv>) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    body = {};
+  }
+
+  const parsed = createPaymentSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Invalid invoice parameters.', details: parsed.error.issues }, 400);
+  }
+
+  const redirectCheck = validateSafeExternalUrl(parsed.data.redirect_url);
+  if (!redirectCheck.ok) {
+    return c.json({ ok: false, error: redirectCheck.error }, 400);
+  }
+
+  const repo = getRepo(c);
+  const invoice = await repo.createInvoice({
+    userId: DEFAULT_MERCHANT_ID,
+    sourceSite: parsed.data.source_site || 'BoostGrid',
+    method: parsed.data.method,
+    provider: parsed.data.provider,
+    amountBdt: parsed.data.amount_bdt,
+    amountUsdt: parsed.data.amount_usdt,
+    customerName: parsed.data.customer_name || 'Walk-in Customer',
+    customerPhone: normalizeBdPhone(parsed.data.customer_phone),
+    redirectUrl: redirectCheck.url,
+    expiresInMinutes: parsed.data.expires_in_minutes,
+  });
+
+  return c.json(
+    {
+      ok: true,
+      invoice,
+      checkout_path: `/pay/${invoice.id}`,
+    },
+    201
+  );
+});
+
+// ============================================================
+// MERCHANT DASHBOARD ROUTES
+// ============================================================
+
+apiApp.get('/merchant/overview', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const gatewaySettings = await repo.getGatewaySettings();
+  const overview = await repo.getMerchantOverview(
+    DEFAULT_MERCHANT_ID,
+    resolveSiteOrigin(c, gatewaySettings.site_url)
+  );
+  return c.json({ ok: true, data: overview });
+});
+
+apiApp.patch('/merchant/settings', async (c: Context<HonoAppEnv>) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON body.' }, 400);
+  }
+
+  const parsed = merchantSettingsSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Invalid settings input.', details: parsed.error.issues }, 400);
+  }
+
+  if (parsed.data.webhook_url !== undefined) {
+    const check = validateSafeExternalUrl(parsed.data.webhook_url);
+    if (!check.ok) {
+      return c.json({ ok: false, error: check.error }, 400);
+    }
+    parsed.data.webhook_url = check.url;
+  }
+
+  const repo = getRepo(c);
+  const updated = await repo.updateMerchantSettings(DEFAULT_MERCHANT_ID, {
+    business_name: parsed.data.business_name,
+    bkash_number: parsed.data.bkash_number !== undefined ? normalizeBdPhone(parsed.data.bkash_number) : undefined,
+    nagad_number: parsed.data.nagad_number !== undefined ? normalizeBdPhone(parsed.data.nagad_number) : undefined,
+    rocket_number: parsed.data.rocket_number !== undefined ? normalizeBdPhone(parsed.data.rocket_number) : undefined,
+    webhook_url: parsed.data.webhook_url,
+  });
+
+  const { webhook_secret: _ignored, ...safeUser } = updated;
+  return c.json({ ok: true, merchant: safeUser });
+});
+
+apiApp.post('/merchant/api-keys', async (c: Context<HonoAppEnv>) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON body.' }, 400);
+  }
+
+  const parsed = createApiKeySchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Provide a valid API key label.' }, 400);
+  }
+
+  const repo = getRepo(c);
+  const created = await repo.createOrRotateApiKey(
+    DEFAULT_MERCHANT_ID,
+    parsed.data.label,
+    parsed.data.rotate_key_id
+  );
+
+  return c.json({ ok: true, api_key: created.apiKey, raw_key: created.rawKey }, 201);
+});
+
+apiApp.delete('/merchant/api-keys/:id', async (c: Context<HonoAppEnv>) => {
+  const keyId = c.req.param('id');
+  const repo = getRepo(c);
+  const revoked = await repo.revokeApiKey(DEFAULT_MERCHANT_ID, keyId);
+  if (!revoked) {
+    return c.json({ ok: false, error: 'Active API key not found.' }, 404);
+  }
+  return c.json({ ok: true, revoked_id: keyId });
+});
+
+apiApp.post('/merchant/webhooks/:id/resend', async (c: Context<HonoAppEnv>) => {
+  const webhookId = c.req.param('id');
+  const repo = getRepo(c);
+  const result = await repo.resendWebhook(DEFAULT_MERCHANT_ID, webhookId);
+  if (!result.ok) {
+    return c.json({ ok: false, error: result.error }, result.code as 404);
+  }
+  return c.json({ ok: true, webhook: result.webhook });
+});
+
+apiApp.post('/merchant/devices', async (c: Context<HonoAppEnv>) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON body.' }, 400);
+  }
+
+  const parsed = registerDeviceSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Provide a device name and SIM slot.' }, 400);
+  }
+
+  const repo = getRepo(c);
+  const created = await repo.registerDevice(
+    DEFAULT_MERCHANT_ID,
+    parsed.data.device_name,
+    parsed.data.sim_slot
+  );
+
+  return c.json({ ok: true, device: created.device, raw_token: created.rawToken }, 201);
+});
+
+apiApp.post('/merchant/devices/:id/rotate', async (c: Context<HonoAppEnv>) => {
+  const deviceId = c.req.param('id');
+  const repo = getRepo(c);
+  const rotated = await repo.rotateDeviceToken(DEFAULT_MERCHANT_ID, deviceId);
+  if (!rotated) {
+    return c.json({ ok: false, error: 'Device not found.' }, 404);
+  }
+  return c.json({ ok: true, device: rotated.device, raw_token: rotated.rawToken });
+});
+
+apiApp.post('/merchant/devices/:id/simulate-sms', async (c: Context<HonoAppEnv>) => {
+  const deviceId = c.req.param('id');
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON body.' }, 400);
+  }
+
+  const parsed = simulateSmsSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Provide provider and positive BDT amount.' }, 400);
+  }
+
+  const trxId = parsed.data.trx_id
+    ? normalizeTrxId(parsed.data.trx_id)
+    : `${parsed.data.provider === 'bkash' ? 'BKA' : parsed.data.provider === 'nagad' ? 'NGD' : 'RKT'}${Math.random().toString(36).slice(2, 9).toUpperCase()}`;
+
+  const senderNumber = normalizeBdPhone(parsed.data.sender_number || '01715884422');
+  const built = buildSampleSmsBody(parsed.data.provider, parsed.data.amount_bdt, trxId, senderNumber);
+  const autoParsed = parseBangladeshMfsSms(built.raw_body, built.sender_address, parsed.data.provider);
+
+  const repo = getRepo(c);
+  const saved = await repo.ingestSms({
+    deviceId,
+    userId: DEFAULT_MERCHANT_ID,
+    provider: parsed.data.provider,
+    senderAddress: built.sender_address,
+    senderNumber: autoParsed?.sender_number ?? senderNumber,
+    trxId: autoParsed?.trx_id ?? trxId,
+    amountBdt: autoParsed?.amount_bdt ?? parsed.data.amount_bdt,
+    rawBody: built.raw_body,
+  });
+
+  if (!saved.ok) {
+    return c.json({ ok: false, error: saved.error }, saved.code as 403 | 409);
+  }
+
+  return c.json({ ok: true, sms: saved.sms }, 201);
+});
+
+// ============================================================
+// ADMIN AUTH & CONTROL WORKSPACE ROUTES
+// ============================================================
+
+apiApp.get('/admin/auth/status', async (c: Context<HonoAppEnv>) => {
+  const envConfigured = Boolean(getEnvAdminPasscode(c));
+  const claimed = Boolean(getClaimedAdminPasscodeHash());
+  const authenticated = await requireAdminBearer(c);
+  return c.json({
+    ok: true,
+    env_configured: envConfigured,
+    needs_setup: !envConfigured && !claimed,
+    authenticated,
+  });
+});
+
+apiApp.post('/admin/auth/setup', async (c: Context<HonoAppEnv>) => {
+  if (getEnvAdminPasscode(c)) {
+    return c.json({ ok: false, error: 'Admin passcode is managed by server environment configuration.' }, 409);
+  }
+  if (getClaimedAdminPasscodeHash()) {
+    return c.json({ ok: false, error: 'Admin passcode has already been claimed. Sign in instead.' }, 409);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON body.' }, 400);
+  }
+
+  const parsed = adminPasscodeSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Passcode must be at least 6 characters.' }, 400);
+  }
+
+  const hash = await hashPasscode(parsed.data.passcode);
+  setClaimedAdminPasscodeHash(hash);
+  const token = await createAdminSessionToken();
+  return c.json({ ok: true, token }, 201);
+});
+
+apiApp.post('/admin/auth/login', async (c: Context<HonoAppEnv>) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON body.' }, 400);
+  }
+
+  const parsed = adminPasscodeSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Enter a valid admin passcode.' }, 400);
+  }
+
+  const envPasscode = getEnvAdminPasscode(c);
+  let valid = false;
+  if (envPasscode) {
+    valid = timingSafeEqualString(parsed.data.passcode, envPasscode);
+  } else {
+    const claimedHash = getClaimedAdminPasscodeHash();
+    if (!claimedHash) {
+      return c.json({ ok: false, error: 'Complete first-run admin setup first.' }, 400);
+    }
+    valid = await verifyPasscode(parsed.data.passcode, claimedHash);
+  }
+
+  if (!valid) {
+    return c.json({ ok: false, error: 'Incorrect admin passcode.' }, 401);
+  }
+
+  const token = await createAdminSessionToken();
+  return c.json({ ok: true, token });
+});
+
+apiApp.get('/admin/overview', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+  const repo = getRepo(c);
+  const data = await repo.getAdminOverview();
+  return c.json({ ok: true, data });
+});
+
+apiApp.post('/admin/sms/:id/match', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+
+  let body: unknown = {};
+  try {
+    body = await c.req.json();
+  } catch {
+    body = {};
+  }
+
+  const parsed = adminManualMatchSchema.safeParse(body);
+  const smsId = c.req.param('id');
+  const repo = getRepo(c);
+  const result = await repo.manualApproveSmsAdmin(
+    smsId,
+    parsed.success && parsed.data.invoice_id ? parsed.data.invoice_id : undefined
+  );
+
+  if (!result.ok) {
+    return c.json({ ok: false, error: result.error }, result.code as 404 | 409);
+  }
+  return c.json({ ok: true, sms: result.sms, invoice: result.invoice ?? null });
+});
+
+apiApp.patch('/admin/devices/:id/status', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON body.' }, 400);
+  }
+
+  const parsed = adminDeviceStatusSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Invalid status value.' }, 400);
+  }
+
+  const deviceId = c.req.param('id');
+  const repo = getRepo(c);
+  const updated = await repo.setDeviceStatusAdmin(deviceId, parsed.data.status);
+  if (!updated) {
+    return c.json({ ok: false, error: 'Device not found.' }, 404);
+  }
+  const { device_token_hash: _ignored, ...safeDevice } = updated;
+  return c.json({ ok: true, device: safeDevice });
+});
+
+apiApp.post('/admin/blacklist', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON body.' }, 400);
+  }
+
+  const parsed = adminBlacklistSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Enter a valid sender number or TrxID.' }, 400);
+  }
+
+  const repo = getRepo(c);
+  const result = await repo.addBlacklistEntry(
+    parsed.data.entry_type,
+    parsed.data.value,
+    parsed.data.reason
+  );
+  if (!result.ok) {
+    return c.json({ ok: false, error: result.error }, result.code as 400 | 409);
+  }
+  return c.json({ ok: true, entry: result.entry }, 201);
+});
+
+apiApp.delete('/admin/blacklist/:id', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+
+  const id = c.req.param('id');
+  const repo = getRepo(c);
+  const removed = await repo.removeBlacklistEntry(id);
+  if (!removed) {
+    return c.json({ ok: false, error: 'Blacklist entry not found.' }, 404);
+  }
+  return c.json({ ok: true, removed_id: id });
+});
+
+apiApp.get('/admin/settings', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+  const repo = getRepo(c);
+  const settings = await repo.getGatewaySettings();
+  return c.json({ ok: true, settings });
+});
+
+apiApp.patch('/admin/settings', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON body.' }, 400);
+  }
+
+  const parsed = adminSettingsSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Invalid settings payload.', details: parsed.error.issues }, 400);
+  }
+
+  if (parsed.data.bep20_wallet_address !== undefined && parsed.data.bep20_wallet_address !== '') {
+    if (!isValidBep20Address(parsed.data.bep20_wallet_address)) {
+      return c.json(
+        { ok: false, error: 'BEP20 wallet address must start with 0x followed by 40 hex characters.' },
+        400
+      );
+    }
+    parsed.data.bep20_wallet_address = normalizeWalletAddress(parsed.data.bep20_wallet_address);
+  }
+
+  if (parsed.data.bep20_api_url !== undefined && parsed.data.bep20_api_url !== '') {
+    const urlCheck = validateSafeExternalUrl(parsed.data.bep20_api_url);
+    if (!urlCheck.ok) {
+      return c.json({ ok: false, error: `Invalid BSC URL: ${urlCheck.error}` }, 400);
+    }
+    parsed.data.bep20_api_url = urlCheck.url;
+  }
+
+  if (parsed.data.site_url !== undefined && parsed.data.site_url !== '') {
+    const siteCheck = validateSafeExternalUrl(parsed.data.site_url);
+    if (!siteCheck.ok) {
+      return c.json({ ok: false, error: `Invalid Site URL: ${siteCheck.error}` }, 400);
+    }
+    parsed.data.site_url = new URL(siteCheck.url).origin;
+  }
+
+  if (parsed.data.logo_url !== undefined && !isAllowedBrandingAssetUrl(parsed.data.logo_url)) {
+    return c.json({ ok: false, error: 'Invalid logo image URL.' }, 400);
+  }
+
+  if (parsed.data.favicon_url !== undefined && !isAllowedBrandingAssetUrl(parsed.data.favicon_url)) {
+    return c.json({ ok: false, error: 'Invalid favicon image URL.' }, 400);
+  }
+
+  let encryptedGoogleSecret: string | undefined;
+  if (parsed.data.google_client_secret && parsed.data.google_client_secret.trim().length > 0) {
+    encryptedGoogleSecret = await encryptSettingSecret(
+      parsed.data.google_client_secret.trim(),
+      getEncryptionSecretMaterial(c)
+    );
+  }
+
+  const repo = getRepo(c);
+  const updated = await repo.updateGatewaySettings({
+    bep20_wallet_address: parsed.data.bep20_wallet_address,
+    bep20_api_url: parsed.data.bep20_api_url,
+    usdt_bdt_rate: parsed.data.usdt_bdt_rate,
+    site_name: parsed.data.site_name,
+    site_tagline: parsed.data.site_tagline,
+    site_url: parsed.data.site_url,
+    logo_url: parsed.data.logo_url,
+    favicon_url: parsed.data.favicon_url,
+    google_auth_enabled: parsed.data.google_auth_enabled,
+    google_client_id: parsed.data.google_client_id,
+    google_client_secret_enc: encryptedGoogleSecret,
+    clear_google_client_secret: parsed.data.clear_google_client_secret,
+  });
+
+  return c.json({ ok: true, settings: updated });
+});
+
+apiApp.post('/admin/branding/upload', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+
+  let formData: FormData;
+  try {
+    formData = await c.req.formData();
+  } catch {
+    return c.json({ ok: false, error: 'Expected multipart image upload.' }, 400);
+  }
+
+  const kindRaw = String(formData.get('kind') ?? '').trim().toLowerCase();
+  if (kindRaw !== 'logo' && kindRaw !== 'favicon') {
+    return c.json({ ok: false, error: 'Upload kind must be "logo" or "favicon".' }, 400);
+  }
+
+  const fileEntry = formData.get('file');
+  if (!fileEntry || typeof fileEntry === 'string') {
+    return c.json({ ok: false, error: 'Select an image file to upload.' }, 400);
+  }
+
+  const file = fileEntry as File;
+  const maxBytes = kindRaw === 'logo' ? 1_500_000 : 512_000;
+  if (file.size <= 0 || file.size > maxBytes) {
+    return c.json(
+      {
+        ok: false,
+        error:
+          kindRaw === 'logo'
+            ? 'Logo image must be under 1.5 MB.'
+            : 'Favicon image must be under 512 KB.',
+      },
+      400
+    );
+  }
+
+  const allowedLogoMimes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']);
+  const allowedFaviconMimes = new Set([
+    'image/png',
+    'image/x-icon',
+    'image/vnd.microsoft.icon',
+    'image/svg+xml',
+  ]);
+  const allowed = kindRaw === 'logo' ? allowedLogoMimes : allowedFaviconMimes;
+
+  let contentType = (file.type || '').toLowerCase().trim();
+  const fileNameLower = (file.name || '').toLowerCase();
+  if (!contentType && fileNameLower.endsWith('.ico')) {
+    contentType = 'image/x-icon';
+  }
+  if (!allowed.has(contentType)) {
+    return c.json(
+      {
+        ok: false,
+        error:
+          kindRaw === 'logo'
+            ? 'Supported logo formats: PNG, JPG, SVG, or WebP.'
+            : 'Supported favicon formats: PNG, ICO, or SVG.',
+      },
+      400
+    );
+  }
+
+  let bytes = new Uint8Array(await file.arrayBuffer());
+  if (contentType === 'image/svg+xml') {
+    const rawText = new TextDecoder().decode(bytes);
+    const safeSvg = sanitizeUploadedSvg(rawText);
+    if (!safeSvg) {
+      return c.json({ ok: false, error: 'Uploaded SVG file is invalid.' }, 400);
+    }
+    bytes = new TextEncoder().encode(safeSvg);
+  }
+
+  const extMap: Record<string, string> = {
+    'image/png': 'png',
+    'image/jpeg': 'jpg',
+    'image/webp': 'webp',
+    'image/svg+xml': 'svg',
+    'image/x-icon': 'ico',
+    'image/vnd.microsoft.icon': 'ico',
+  };
+  const ext = extMap[contentType] || 'png';
+
+  let assetUrl = '';
+  const bucket = c.env?.MEDIA_BUCKET;
+  const rawPrefix = (c.env?.R2_MEDIA_PREFIX ?? process.env.R2_MEDIA_PREFIX ?? 'branding').trim();
+  const safePrefix = rawPrefix.replace(/[^a-zA-Z0-9/_-]/g, '').replace(/^\/+|\/+$/g, '') || 'branding';
+
+  if (bucket) {
+    const key = `${safePrefix}/${kindRaw}-${Date.now()}-${generateShortId('img')}.${ext}`;
+    await bucket.put(key, bytes, { httpMetadata: { contentType } });
+    assetUrl = `/api/media/${key}`;
+  } else {
+    assetUrl = `data:${contentType};base64,${arrayBufferToBase64(bytes)}`;
+  }
+
+  const repo = getRepo(c);
+  const updated = await repo.updateGatewaySettings(
+    kindRaw === 'logo' ? { logo_url: assetUrl } : { favicon_url: assetUrl }
+  );
+
+  return c.json({ ok: true, url: assetUrl, settings: updated });
+});
+
+apiApp.get('/media/*', async (c: Context<HonoAppEnv>) => {
+  const bucket = c.env?.MEDIA_BUCKET;
+  if (!bucket) {
+    return c.json({ ok: false, error: 'Media asset not found.' }, 404);
+  }
+  const reqPath = new URL(c.req.url).pathname;
+  const key = reqPath.replace(/^\/api\/media\//, '').replace(/\.\./g, '');
+  if (!key || !/^[a-zA-Z0-9/_.-]+$/.test(key)) {
+    return c.json({ ok: false, error: 'Invalid media key.' }, 400);
+  }
+  const obj = await bucket.get(key);
+  if (!obj) {
+    return c.json({ ok: false, error: 'Media asset not found.' }, 404);
+  }
+  const contentType = obj.httpMetadata?.contentType || 'application/octet-stream';
+  const buf = await obj.arrayBuffer();
+  const headers: Record<string, string> = {
+    'Content-Type': contentType,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'public, max-age=86400',
+  };
+  if (contentType === 'image/svg+xml') {
+    headers['Content-Security-Policy'] = 'sandbox';
+  }
+  return new Response(buf, { status: 200, headers });
+});
+
+// ============================================================
+// PUBLIC BRANDING & USER AUTHENTICATION (EMAIL + GOOGLE OAUTH 2.0)
+// ============================================================
+
+apiApp.get('/public/branding', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const envClientId = (c.env?.GOOGLE_CLIENT_ID ?? process.env.GOOGLE_CLIENT_ID ?? '').trim();
+  const branding = await repo.getPublicBranding(envClientId);
+  return c.json({ ok: true, branding });
+});
+
+apiApp.get('/auth/me', async (c: Context<HonoAppEnv>) => {
+  const cookies = parseCookieHeader(c.req.header('cookie'));
+  const session = await verifySignedUserSessionToken(cookies[USER_SESSION_COOKIE_NAME]);
+  if (!session) {
+    return c.json({ ok: true, authenticated: false, user: null });
+  }
+  const repo = getRepo(c);
+  const user = await repo.getUserById(session.uid);
+  if (!user) {
+    return c.json({ ok: true, authenticated: false, user: null });
+  }
+  return c.json({
+    ok: true,
+    authenticated: true,
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      business_name: user.business_name,
+      avatar_url: user.avatar_url || '',
+      auth_provider: session.provider,
+    },
+  });
+});
+
+apiApp.post('/auth/login', async (c: Context<HonoAppEnv>) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON body.' }, 400);
+  }
+  const parsed = authLoginSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Enter a valid email and password.' }, 400);
+  }
+
+  const repo = getRepo(c);
+  const result = await repo.authenticateEmailUser(parsed.data.email, parsed.data.password);
+  if (!result.ok) {
+    return c.json({ ok: false, error: result.error }, 401);
+  }
+
+  const sessionToken = await createSignedUserSessionToken({
+    uid: result.user.id,
+    email: result.user.email,
+    name: result.user.name,
+    role: result.user.role,
+    provider: 'password',
+  });
+
+  c.header(
+    'Set-Cookie',
+    buildCookieHeader(USER_SESSION_COOKIE_NAME, sessionToken, {
+      path: '/',
+      maxAge: 60 * 60 * 24 * 7,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'None',
+    })
+  );
+
+  return c.json({ ok: true, user: result.user });
+});
+
+apiApp.post('/auth/signup', async (c: Context<HonoAppEnv>) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON body.' }, 400);
+  }
+  const parsed = authSignupSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      { ok: false, error: 'Provide your name, a valid email, and a password (min 8 characters).' },
+      400
+    );
+  }
+
+  const repo = getRepo(c);
+  const result = await repo.registerEmailUser({
+    email: parsed.data.email,
+    name: parsed.data.name,
+    password: parsed.data.password,
+    businessName: parsed.data.business_name,
+  });
+
+  if (!result.ok) {
+    return c.json({ ok: false, error: result.error }, 409);
+  }
+
+  const sessionToken = await createSignedUserSessionToken({
+    uid: result.user.id,
+    email: result.user.email,
+    name: result.user.name,
+    role: result.user.role,
+    provider: 'password',
+  });
+
+  c.header(
+    'Set-Cookie',
+    buildCookieHeader(USER_SESSION_COOKIE_NAME, sessionToken, {
+      path: '/',
+      maxAge: 60 * 60 * 24 * 7,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'None',
+    })
+  );
+
+  return c.json({ ok: true, user: result.user }, 201);
+});
+
+apiApp.post('/auth/logout', async (c: Context<HonoAppEnv>) => {
+  const originHeader = c.req.header('origin');
+  const repo = getRepo(c);
+  const settings = await repo.getGatewaySettings();
+  const expectedOrigin = resolveSiteOrigin(c, settings.site_url);
+  const reqOrigin = new URL(c.req.url).origin;
+
+  if (originHeader && originHeader !== expectedOrigin && originHeader !== reqOrigin) {
+    return c.json({ ok: false, error: 'Invalid request origin.' }, 403);
+  }
+
+  c.header(
+    'Set-Cookie',
+    buildCookieHeader(USER_SESSION_COOKIE_NAME, '', {
+      path: '/',
+      maxAge: 0,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'None',
+    })
+  );
+
+  return c.json({ ok: true });
+});
+
+apiApp.get('/auth/google', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const stored = await repo.getStoredGatewaySettings();
+  const clientId = (
+    stored.google_client_id ||
+    c.env?.GOOGLE_CLIENT_ID ||
+    process.env.GOOGLE_CLIENT_ID ||
+    ''
+  ).trim();
+  const mode = c.req.query('mode');
+
+  if (!stored.google_auth_enabled || !clientId) {
+    if (mode === 'json') {
+      return c.json({ ok: false, error: 'Google Login is not enabled by the site administrator.' }, 400);
+    }
+    return c.redirect('/login?error=google_disabled', 302);
+  }
+
+  const origin = resolveSiteOrigin(c, stored.site_url);
+  const redirectUri = `${origin}/api/auth/google/callback`;
+  const { state, nonce } = await createOAuthStateEntry(redirectUri);
+
+  const authParams = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: 'openid email profile',
+    state,
+    prompt: 'select_account',
+  });
+  const googleAuthUrl = `https://accounts.google.com/o/oauth2/v2/auth?${authParams.toString()}`;
+
+  c.header(
+    'Set-Cookie',
+    buildCookieHeader(OAUTH_STATE_COOKIE_NAME, nonce, {
+      path: '/api/auth/google/callback',
+      maxAge: 600,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'None',
+    })
+  );
+
+  if (mode === 'json') {
+    return c.json({ ok: true, url: googleAuthUrl });
+  }
+
+  return c.redirect(googleAuthUrl, 302);
+});
+
+async function handleGoogleOAuthCallback(c: Context<HonoAppEnv>) {
+  const clearStateCookie = buildCookieHeader(OAUTH_STATE_COOKIE_NAME, '', {
+    path: '/api/auth/google/callback',
+    maxAge: 0,
+    httpOnly: true,
+    secure: true,
+    sameSite: 'None',
+  });
+
+  const errorParam = c.req.query('error');
+  if (errorParam) {
+    const res = c.html(
+      renderOAuthCallbackHtml(false, '/login?error=google_cancelled', 'Google sign-in was cancelled.'),
+      400
+    );
+    res.headers.append('Set-Cookie', clearStateCookie);
+    return res;
+  }
+
+  const code = c.req.query('code')?.trim();
+  const state = c.req.query('state')?.trim();
+  const cookies = parseCookieHeader(c.req.header('cookie'));
+  const nonceCookie = cookies[OAUTH_STATE_COOKIE_NAME];
+
+  const stateCheck = await consumeOAuthStateEntry(state, nonceCookie);
+  if (!code || !stateCheck.ok) {
+    const res = c.html(
+      renderOAuthCallbackHtml(false, '/login?error=google_state', 'Sign-in verification expired. Please try again.'),
+      400
+    );
+    res.headers.append('Set-Cookie', clearStateCookie);
+    return res;
+  }
+
+  const repo = getRepo(c);
+  const stored = await repo.getStoredGatewaySettings();
+  const clientId = (
+    stored.google_client_id ||
+    c.env?.GOOGLE_CLIENT_ID ||
+    process.env.GOOGLE_CLIENT_ID ||
+    ''
+  ).trim();
+  const decryptedSecret = stored.google_client_secret_enc
+    ? await decryptSettingSecret(stored.google_client_secret_enc, getEncryptionSecretMaterial(c))
+    : '';
+  const clientSecret = (
+    decryptedSecret ||
+    c.env?.GOOGLE_CLIENT_SECRET ||
+    process.env.GOOGLE_CLIENT_SECRET ||
+    ''
+  ).trim();
+
+  if (!stored.google_auth_enabled || !clientId || !clientSecret) {
+    const res = c.html(
+      renderOAuthCallbackHtml(false, '/login?error=google_unconfigured', 'Google Login credentials are incomplete.'),
+      400
+    );
+    res.headers.append('Set-Cookie', clearStateCookie);
+    return res;
+  }
+
+  try {
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+      },
+      body: new URLSearchParams({
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: stateCheck.redirectUri,
+        grant_type: 'authorization_code',
+      }).toString(),
+      signal: AbortSignal.timeout(8000),
+      redirect: 'error',
+    });
+
+    if (!tokenRes.ok) {
+      const res = c.html(
+        renderOAuthCallbackHtml(false, '/login?error=google_token', 'Could not verify Google authorization code.'),
+        400
+      );
+      res.headers.append('Set-Cookie', clearStateCookie);
+      return res;
+    }
+
+    const tokenJson = (await tokenRes.json()) as { access_token?: string };
+    const accessToken = tokenJson.access_token;
+    if (!accessToken) {
+      const res = c.html(
+        renderOAuthCallbackHtml(false, '/login?error=google_token', 'Google did not return an access token.'),
+        400
+      );
+      res.headers.append('Set-Cookie', clearStateCookie);
+      return res;
+    }
+
+    const userRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(8000),
+      redirect: 'error',
+    });
+
+    if (!userRes.ok) {
+      const res = c.html(
+        renderOAuthCallbackHtml(false, '/login?error=google_profile', 'Could not load your Google profile.'),
+        400
+      );
+      res.headers.append('Set-Cookie', clearStateCookie);
+      return res;
+    }
+
+    const profile = (await userRes.json()) as {
+      sub?: string;
+      email?: string;
+      name?: string;
+      picture?: string;
+    };
+
+    if (!profile.email || !profile.sub) {
+      const res = c.html(
+        renderOAuthCallbackHtml(false, '/login?error=google_profile', 'Google profile did not include an email address.'),
+        400
+      );
+      res.headers.append('Set-Cookie', clearStateCookie);
+      return res;
+    }
+
+    const user = await repo.findOrCreateGoogleUser({
+      email: profile.email,
+      name: profile.name || profile.email.split('@')[0] || 'Merchant',
+      avatarUrl: profile.picture || '',
+      googleSub: profile.sub,
+    });
+
+    const sessionToken = await createSignedUserSessionToken({
+      uid: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      provider: 'google',
+    });
+
+    const sessionCookie = buildCookieHeader(USER_SESSION_COOKIE_NAME, sessionToken, {
+      path: '/',
+      maxAge: 60 * 60 * 24 * 7,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'None',
+    });
+
+    const res = c.html(renderOAuthCallbackHtml(true, '/dashboard'), 200);
+    res.headers.append('Set-Cookie', clearStateCookie);
+    res.headers.append('Set-Cookie', sessionCookie);
+    return res;
+  } catch {
+    const res = c.html(
+      renderOAuthCallbackHtml(false, '/login?error=google_network', 'Google sign-in failed temporarily. Please try again.'),
+      500
+    );
+    res.headers.append('Set-Cookie', clearStateCookie);
+    return res;
+  }
+}
+
+apiApp.get('/auth/google/callback', handleGoogleOAuthCallback);
+apiApp.get('/auth/google/callback/', handleGoogleOAuthCallback);
+
+apiApp.get('/admin/check-update', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+
+  const { appVersion, packageSlug, masterPanelUrl } = getUpdateConfig(c);
+  if (!masterPanelUrl || !packageSlug) {
+    return c.json({
+      ok: true,
+      configured: false,
+      update_available: false,
+      current_version: appVersion,
+    });
+  }
+
+  const urlCheck = validateSafeExternalUrl(masterPanelUrl);
+  if (!urlCheck.ok || !urlCheck.url) {
+    return c.json({
+      ok: true,
+      configured: false,
+      update_available: false,
+      current_version: appVersion,
+    });
+  }
+
+  const baseUrl = urlCheck.url.replace(/\/+$/, '');
+  const versionUrl = `${baseUrl}/api/public/version?slug=${encodeURIComponent(packageSlug)}&current=${encodeURIComponent(appVersion)}`;
+
+  try {
+    const response = await fetch(versionUrl, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(3000),
+      redirect: 'error',
+    });
+
+    if (!response.ok) {
+      return c.json({
+        ok: true,
+        configured: true,
+        update_available: false,
+        current_version: appVersion,
+      });
+    }
+
+    const payload = (await response.json()) as Record<string, unknown>;
+    const currentFromResp = normalizeVersionText(payload.current_version ?? payload.current, appVersion);
+    const latestVersion = normalizeVersionText(
+      payload.latest_version ?? payload.latest ?? payload.version,
+      ''
+    );
+    const updateAvailable = Boolean(payload.update_available === true && latestVersion);
+    const releaseNotes = sanitizeReleaseNotes(
+      payload.release_notes ?? payload.notes ?? payload.changelog ?? payload.summary
+    );
+    const publishedAt =
+      typeof payload.published_at === 'string' ? payload.published_at.trim().slice(0, 64) : undefined;
+
+    return c.json({
+      ok: true,
+      configured: true,
+      update_available: updateAvailable,
+      current_version: currentFromResp,
+      latest_version: latestVersion || undefined,
+      release_notes: releaseNotes || undefined,
+      published_at: publishedAt || undefined,
+    });
+  } catch {
+    return c.json({
+      ok: true,
+      configured: true,
+      update_available: false,
+      current_version: appVersion,
+    });
+  }
+});
+
+apiApp.post('/admin/trigger-update', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+
+  const { appVersion, packageSlug, masterPanelUrl, deploymentUpdateToken } = getUpdateConfig(c);
+  if (!masterPanelUrl || !packageSlug || !deploymentUpdateToken) {
+    return c.json(
+      { ok: false, error: 'One-click updates are not configured for this workspace yet.' },
+      400
+    );
+  }
+
+  const urlCheck = validateSafeExternalUrl(masterPanelUrl);
+  if (!urlCheck.ok || !urlCheck.url) {
+    return c.json(
+      { ok: false, error: 'Update service address is unavailable right now.' },
+      502
+    );
+  }
+
+  const baseUrl = urlCheck.url.replace(/\/+$/, '');
+  const triggerUrl = `${baseUrl}/api/client/request-update`;
+
+  try {
+    const response = await fetch(triggerUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${deploymentUpdateToken}`,
+      },
+      body: JSON.stringify({
+        slug: packageSlug,
+        current_version: appVersion,
+      }),
+      signal: AbortSignal.timeout(8000),
+      redirect: 'error',
+    });
+
+    if (!response.ok) {
+      return c.json(
+        {
+          ok: false,
+          error: 'Could not start the update right now. Please try again in a moment.',
+        },
+        502
+      );
+    }
+
+    return c.json({
+      ok: true,
+      status: 'updating',
+      message: 'Updating your site... Your data stays completely safe.',
+    });
+  } catch (err) {
+    const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    return c.json(
+      {
+        ok: false,
+        error: isTimeout
+          ? 'Update request timed out. Please try again in a moment.'
+          : 'Could not reach the update service right now. Please try again.',
+      },
+      isTimeout ? 504 : 502
+    );
+  }
+});

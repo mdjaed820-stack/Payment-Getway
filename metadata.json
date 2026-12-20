@@ -1,0 +1,6 @@
+{
+  "name": "TakaPulse",
+  "description": "Personal payment gateway and instant SMS auto-verifier for bKash, Nagad, and Rocket Send Money with zero gateway commission.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

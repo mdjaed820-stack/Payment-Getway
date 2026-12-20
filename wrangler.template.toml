@@ -1,0 +1,23 @@
+name = "__WORKER_NAME__"
+main = "worker/index.ts"
+compatibility_date = "2026-03-01"
+compatibility_flags = ["nodejs_compat"]
+
+routes = [
+  { pattern = "__CUSTOM_DOMAIN__/api/*", zone_name = "__CUSTOM_DOMAIN__" }
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "__D1_NAME__"
+database_id = "__D1_ID__"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "ASSETS_BUCKET"
+bucket_name = "__R2_PREFIX__-assets"
+
+[vars]
+APP_URL = "https://__CUSTOM_DOMAIN__"
+R2_PREFIX = "__R2_PREFIX__"
+ENVIRONMENT = "production"

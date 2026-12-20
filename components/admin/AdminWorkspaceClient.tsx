@@ -1,0 +1,2555 @@
+'use client';
+
+import {
+  Activity,
+  ArrowUpCircle,
+  Ban,
+  Battery,
+  CheckCircle2,
+  Coins,
+  Eye,
+  EyeOff,
+  Globe,
+  Image as ImageIcon,
+  KeyRound,
+  LayoutDashboard,
+  Loader2,
+  Lock,
+  LogOut,
+  Menu,
+  MessageSquareText,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  SearchX,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  Smartphone,
+  Trash2,
+  Upload,
+  Users,
+  Wifi,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import AnimatedCounter from '@/components/AnimatedCounter';
+import { BrandMark, useBranding } from '@/components/BrandingProvider';
+import CopyButton from '@/components/CopyButton';
+import HighlightText from '@/components/HighlightText';
+import PageTransition from '@/components/PageTransition';
+import ScrollReveal from '@/components/ScrollReveal';
+import { useToast } from '@/components/ToastProvider';
+import { formatUsdt, isValidBep20Address, USDT_BEP20_CONTRACT, USDT_BEP20_NETWORK } from '@/lib/bep20';
+import { formatBdt, formatRelativeTime, PROVIDER_META } from '@/lib/sms-parser';
+import type {
+  AdminOverviewResponse,
+  AdminUpdateStatusResponse,
+  BlacklistEntryType,
+  DeviceStatus,
+} from '@/lib/types';
+
+type AdminTab = 'devices' | 'sms' | 'merchants' | 'fraud' | 'settings';
+
+const ADMIN_CARD_CLASS =
+  'rounded-2xl border border-slate-200/80 bg-white ring-1 ring-inset ring-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-14px_rgba(79,70,229,0.12)]';
+
+const ADMIN_NAV: Array<{ id: AdminTab; label: string; shortLabel: string; icon: typeof Smartphone }> = [
+  { id: 'devices', label: 'Android Devices', shortLabel: 'Devices', icon: Smartphone },
+  { id: 'sms', label: 'Global SMS Queue', shortLabel: 'SMS', icon: MessageSquareText },
+  { id: 'merchants', label: 'Merchants & API', shortLabel: 'Merchants', icon: Users },
+  { id: 'fraud', label: 'Anti-Fraud & Blacklist', shortLabel: 'Fraud', icon: ShieldAlert },
+  { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings },
+];
+
+export default function AdminWorkspaceClient() {
+  const prefersReduced = useReducedMotion();
+  const { showToast } = useToast();
+  const { branding, resolvedOrigin, refreshBranding } = useBranding();
+  const [authStatusLoading, setAuthStatusLoading] = useState(true);
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [envConfigured, setEnvConfigured] = useState(false);
+  const [token, setToken] = useState<string | null>(null);
+
+  const [passcode, setPasscode] = useState('');
+  const [confirmPasscode, setConfirmPasscode] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+
+  const [activeTab, setActiveTab] = useState<AdminTab>('devices');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  const [data, setData] = useState<AdminOverviewResponse | null>(null);
+  const [loadingData, setLoadingData] = useState(false);
+  const [actionMsg, setActionMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [selectedInvoiceBySms, setSelectedInvoiceBySms] = useState<Record<string, string>>({});
+  const [onlyUnmatched, setOnlyUnmatched] = useState(true);
+  const [smsQuery, setSmsQuery] = useState('');
+  const [merchantQuery, setMerchantQuery] = useState('');
+  const [busyRowId, setBusyRowId] = useState<string | null>(null);
+
+  const [blType, setBlType] = useState<BlacklistEntryType>('sender');
+  const [blValue, setBlValue] = useState('');
+  const [blReason, setBlReason] = useState('');
+  const [blBusy, setBlBusy] = useState(false);
+
+  const [bep20Wallet, setBep20Wallet] = useState('');
+  const [bep20ApiUrl, setBep20ApiUrl] = useState('');
+  const [usdtBdtRate, setUsdtBdtRate] = useState('122');
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  const [siteName, setSiteName] = useState('TakaPulse');
+  const [siteTagline, setSiteTagline] = useState('Personal Payment Gateway & SMS Auto-Verifier');
+  const [siteUrl, setSiteUrl] = useState('');
+  const [logoUrl, setLogoUrl] = useState('');
+  const [faviconUrl, setFaviconUrl] = useState('');
+  const [uploadingAsset, setUploadingAsset] = useState<'logo' | 'favicon' | null>(null);
+  const [savingBranding, setSavingBranding] = useState(false);
+
+  const [googleAuthEnabled, setGoogleAuthEnabled] = useState(false);
+  const [googleClientId, setGoogleClientId] = useState('');
+  const [googleClientSecret, setGoogleClientSecret] = useState('');
+  const [showGoogleSecret, setShowGoogleSecret] = useState(false);
+  const [savingGoogleAuth, setSavingGoogleAuth] = useState(false);
+
+  const [updateInfo, setUpdateInfo] = useState<AdminUpdateStatusResponse | null>(null);
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
+  const [updateState, setUpdateState] = useState<'idle' | 'updating' | 'started' | 'error'>('idle');
+  const [updateFeedback, setUpdateFeedback] = useState('');
+
+  const fetchAuthStatus = useCallback(async () => {
+    setAuthStatusLoading(true);
+    try {
+      const res = await fetch('/api/admin/auth/status', { cache: 'no-store' });
+      const json = await res.json();
+      if (res.ok && json.ok) {
+        setNeedsSetup(Boolean(json.needs_setup));
+        setEnvConfigured(Boolean(json.env_configured));
+      }
+    } catch {
+      setAuthError('Could not connect to admin authentication service.');
+    } finally {
+      setAuthStatusLoading(false);
+    }
+  }, []);
+
+  const loadAdminOverview = useCallback(async (bearer: string) => {
+    setLoadingData(true);
+    try {
+      const res = await fetch('/api/admin/overview', {
+        headers: { Authorization: `Bearer ${bearer}` },
+        cache: 'no-store',
+      });
+      const json = await res.json();
+      if (res.status === 401) {
+        setToken(null);
+        setAuthError('Session expired. Sign in again.');
+        return;
+      }
+      if (res.ok && json.ok) {
+        setData(json.data);
+      }
+    } catch {
+      setActionMsg({ type: 'err', text: 'Failed to load admin overview.' });
+    } finally {
+      setLoadingData(false);
+    }
+  }, []);
+
+  const checkForUpdates = useCallback(async (bearer: string) => {
+    try {
+      const res = await fetch('/api/admin/check-update', {
+        headers: { Authorization: `Bearer ${bearer}` },
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const json = (await res.json()) as AdminUpdateStatusResponse;
+      if (json.ok) {
+        setUpdateInfo(json);
+      }
+    } catch {
+      // Silently ignore transient version check issues inside the admin header.
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAuthStatus();
+  }, [fetchAuthStatus]);
+
+  useEffect(() => {
+    if (token) {
+      loadAdminOverview(token);
+      checkForUpdates(token);
+    } else {
+      setUpdateInfo(null);
+      setUpdateBannerDismissed(false);
+      setUpdateState('idle');
+      setUpdateFeedback('');
+    }
+  }, [token, loadAdminOverview, checkForUpdates]);
+
+  const settingsWallet = data?.settings?.bep20_wallet_address ?? '';
+  const settingsApiUrl = data?.settings?.bep20_api_url ?? '';
+  const settingsRate = data?.settings?.usdt_bdt_rate;
+  const settingsSiteName = data?.settings?.site_name ?? '';
+  const settingsSiteTagline = data?.settings?.site_tagline ?? '';
+  const settingsSiteUrl = data?.settings?.site_url ?? '';
+  const settingsLogoUrl = data?.settings?.logo_url ?? '';
+  const settingsFaviconUrl = data?.settings?.favicon_url ?? '';
+  const settingsGoogleEnabled = data?.settings?.google_auth_enabled ?? false;
+  const settingsGoogleClientId = data?.settings?.google_client_id ?? '';
+
+  useEffect(() => {
+    if (settingsWallet) setBep20Wallet(settingsWallet);
+    setBep20ApiUrl(settingsApiUrl);
+    if (typeof settingsRate === 'number' && Number.isFinite(settingsRate)) {
+      setUsdtBdtRate(String(settingsRate));
+    }
+    if (settingsSiteName) setSiteName(settingsSiteName);
+    if (settingsSiteTagline) setSiteTagline(settingsSiteTagline);
+    setSiteUrl(settingsSiteUrl);
+    setLogoUrl(settingsLogoUrl);
+    setFaviconUrl(settingsFaviconUrl);
+    setGoogleAuthEnabled(settingsGoogleEnabled);
+    setGoogleClientId(settingsGoogleClientId);
+  }, [
+    settingsWallet,
+    settingsApiUrl,
+    settingsRate,
+    settingsSiteName,
+    settingsSiteTagline,
+    settingsSiteUrl,
+    settingsLogoUrl,
+    settingsFaviconUrl,
+    settingsGoogleEnabled,
+    settingsGoogleClientId,
+  ]);
+
+  useEffect(() => {
+    let rafId = 0;
+    const onScroll = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        setScrolled(window.scrollY > 12);
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  async function handleAdminAuthSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setAuthError('');
+
+    if (passcode.length < 6) {
+      setAuthError('Passcode must be at least 6 characters.');
+      return;
+    }
+    if (needsSetup && passcode !== confirmPasscode) {
+      setAuthError('Passcodes do not match.');
+      return;
+    }
+
+    setAuthBusy(true);
+    try {
+      const endpoint = needsSetup ? '/api/admin/auth/setup' : '/api/admin/auth/login';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        setAuthError(json.error || 'Authentication failed.');
+        return;
+      }
+      setPasscode('');
+      setConfirmPasscode('');
+      setNeedsSetup(false);
+      setToken(json.token);
+    } catch {
+      setAuthError('Network error during admin sign-in.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleDeviceStatusChange(deviceId: string, status: DeviceStatus) {
+    if (!token) return;
+    setActionMsg(null);
+    setBusyRowId(deviceId);
+    try {
+      const res = await fetch(`/api/admin/devices/${encodeURIComponent(deviceId)}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = json.error || 'Could not update device status.';
+        setActionMsg({ type: 'err', text: msg });
+        showToast(msg, 'error');
+        return;
+      }
+      const msg = `Device "${json.device.device_name}" marked ${status}.`;
+      setActionMsg({ type: 'ok', text: msg });
+      showToast(msg, 'success');
+      await loadAdminOverview(token);
+    } catch {
+      const msg = 'Network error updating device.';
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+    } finally {
+      setBusyRowId(null);
+    }
+  }
+
+  async function handleManualApproveSms(smsId: string, trxId: string) {
+    if (!token) return;
+    setActionMsg(null);
+    setBusyRowId(smsId);
+    const chosenInvoiceId = selectedInvoiceBySms[smsId] || undefined;
+
+    try {
+      const res = await fetch(`/api/admin/sms/${encodeURIComponent(smsId)}/match`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ invoice_id: chosenInvoiceId }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = json.error || 'Could not approve SMS entry.';
+        setActionMsg({ type: 'err', text: msg });
+        showToast(msg, 'error');
+        return;
+      }
+      const msg = json.invoice
+        ? `Matched TrxID ${trxId} to invoice ${json.invoice.track_id} and queued merchant webhook.`
+        : `Approved TrxID ${trxId} manually.`;
+      setActionMsg({ type: 'ok', text: msg });
+      showToast(json.invoice ? `Matched ${trxId} to ${json.invoice.track_id}` : `Approved ${trxId}`, 'success');
+      await loadAdminOverview(token);
+    } catch {
+      const msg = 'Network error during manual approval.';
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+    } finally {
+      setBusyRowId(null);
+    }
+  }
+
+  async function submitBlacklistEntry(entryType: BlacklistEntryType, value: string, reason: string) {
+    if (!token) return;
+    setActionMsg(null);
+    const cleanVal = value.trim();
+    if (cleanVal.length < 4) {
+      setActionMsg({ type: 'err', text: 'Enter a valid sender phone number or TrxID (at least 4 characters).' });
+      return;
+    }
+    setBlBusy(true);
+    try {
+      const res = await fetch('/api/admin/blacklist', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          entry_type: entryType,
+          value: cleanVal,
+          reason: reason.trim() || 'Blocked by admin anti-fraud review',
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = json.error || 'Could not add blacklist entry.';
+        setActionMsg({ type: 'err', text: msg });
+        showToast(msg, 'error');
+        return;
+      }
+      setBlValue('');
+      setBlReason('');
+      const msg = `Blocked ${entryType === 'sender' ? 'sender number' : 'TrxID'} "${json.entry.value}".`;
+      setActionMsg({ type: 'ok', text: msg });
+      showToast(msg, 'success');
+      await loadAdminOverview(token);
+    } catch {
+      const msg = 'Network error while updating blacklist.';
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+    } finally {
+      setBlBusy(false);
+    }
+  }
+
+  async function handleAddBlacklist(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    await submitBlacklistEntry(blType, blValue, blReason);
+  }
+
+  async function handleRemoveBlacklist(entryId: string, label: string) {
+    if (!token) return;
+    setActionMsg(null);
+    setBusyRowId(entryId);
+    try {
+      const res = await fetch(`/api/admin/blacklist/${encodeURIComponent(entryId)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = json.error || 'Could not remove blacklist entry.';
+        setActionMsg({ type: 'err', text: msg });
+        showToast(msg, 'error');
+        return;
+      }
+      const msg = `Removed "${label}" from the blacklist.`;
+      setActionMsg({ type: 'ok', text: msg });
+      showToast(msg, 'info');
+      await loadAdminOverview(token);
+    } catch {
+      const msg = 'Network error while removing blacklist entry.';
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+    } finally {
+      setBusyRowId(null);
+    }
+  }
+
+  async function handleSaveSettings(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!token) return;
+    setActionMsg(null);
+
+    const trimmedWallet = bep20Wallet.trim();
+    if (!isValidBep20Address(trimmedWallet)) {
+      const msg = 'BEP20 wallet address must start with 0x followed by 40 hex characters.';
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+      return;
+    }
+
+    const parsedRate = Number.parseFloat(usdtBdtRate);
+    if (!Number.isFinite(parsedRate) || parsedRate <= 0) {
+      const msg = 'Enter a valid USDT to BDT reference rate greater than 0.';
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+      return;
+    }
+
+    setSavingSettings(true);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          bep20_wallet_address: trimmedWallet,
+          bep20_api_url: bep20ApiUrl.trim(),
+          usdt_bdt_rate: parsedRate,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = json.error || 'Could not save gateway settings.';
+        setActionMsg({ type: 'err', text: msg });
+        showToast(msg, 'error');
+        return;
+      }
+      const msg = 'BEP20 gateway settings saved.';
+      setActionMsg({ type: 'ok', text: msg });
+      showToast(msg, 'success');
+      await loadAdminOverview(token);
+    } catch {
+      const msg = 'Network error saving gateway settings.';
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
+  async function handleTriggerUpdate() {
+    if (!token || updateState === 'updating' || updateState === 'started') return;
+    setUpdateState('updating');
+    setUpdateFeedback('Updating your site... Your data stays completely safe.');
+
+    try {
+      const res = await fetch('/api/admin/trigger-update', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = json.error || 'Could not start the update right now. Please try again.';
+        setUpdateState('error');
+        setUpdateFeedback(msg);
+        showToast(msg, 'error');
+        return;
+      }
+      const msg = json.message || 'Updating your site... Your data stays completely safe.';
+      setUpdateState('started');
+      setUpdateFeedback(msg);
+      showToast(msg, 'success');
+    } catch {
+      const msg = 'Could not reach the update service right now. Please try again.';
+      setUpdateState('error');
+      setUpdateFeedback(msg);
+      showToast(msg, 'error');
+    }
+  }
+
+  async function handleSaveBranding(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!token) return;
+    setActionMsg(null);
+    if (!siteName.trim()) {
+      const msg = 'Site name cannot be empty.';
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+      return;
+    }
+
+    setSavingBranding(true);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          site_name: siteName.trim(),
+          site_tagline: siteTagline.trim(),
+          site_url: siteUrl.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = json.error || 'Could not save site branding.';
+        setActionMsg({ type: 'err', text: msg });
+        showToast(msg, 'error');
+        return;
+      }
+      const msg = 'Site branding and domain settings saved.';
+      setActionMsg({ type: 'ok', text: msg });
+      showToast(msg, 'success');
+      await Promise.all([loadAdminOverview(token), refreshBranding()]);
+    } catch {
+      const msg = 'Network error saving site branding.';
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+    } finally {
+      setSavingBranding(false);
+    }
+  }
+
+  async function handleUploadBrandAsset(kind: 'logo' | 'favicon', file: File | null) {
+    if (!token || !file) return;
+    setActionMsg(null);
+    setUploadingAsset(kind);
+    try {
+      const formData = new FormData();
+      formData.append('kind', kind);
+      formData.append('file', file);
+
+      const res = await fetch('/api/admin/branding/upload', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData,
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = json.error || `Could not upload ${kind}.`;
+        setActionMsg({ type: 'err', text: msg });
+        showToast(msg, 'error');
+        return;
+      }
+      if (kind === 'logo') setLogoUrl(json.url);
+      else setFaviconUrl(json.url);
+
+      const msg = kind === 'logo' ? 'Site logo updated.' : 'Favicon updated.';
+      setActionMsg({ type: 'ok', text: msg });
+      showToast(msg, 'success');
+      await Promise.all([loadAdminOverview(token), refreshBranding()]);
+    } catch {
+      const msg = `Network error uploading ${kind}.`;
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+    } finally {
+      setUploadingAsset(null);
+    }
+  }
+
+  async function handleRemoveBrandAsset(kind: 'logo' | 'favicon') {
+    if (!token) return;
+    setActionMsg(null);
+    setUploadingAsset(kind);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(kind === 'logo' ? { logo_url: '' } : { favicon_url: '' }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = json.error || `Could not remove ${kind}.`;
+        setActionMsg({ type: 'err', text: msg });
+        showToast(msg, 'error');
+        return;
+      }
+      if (kind === 'logo') setLogoUrl('');
+      else setFaviconUrl('');
+      const msg = kind === 'logo' ? 'Site logo removed.' : 'Favicon reset to default.';
+      setActionMsg({ type: 'ok', text: msg });
+      showToast(msg, 'info');
+      await Promise.all([loadAdminOverview(token), refreshBranding()]);
+    } catch {
+      const msg = `Network error removing ${kind}.`;
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+    } finally {
+      setUploadingAsset(null);
+    }
+  }
+
+  async function handleSaveGoogleAuth(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!token) return;
+    setActionMsg(null);
+
+    if (googleAuthEnabled && !googleClientId.trim()) {
+      const msg = 'Enter your Google Client ID before enabling Google Login.';
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+      return;
+    }
+
+    setSavingGoogleAuth(true);
+    try {
+      const payload: Record<string, unknown> = {
+        google_auth_enabled: googleAuthEnabled,
+        google_client_id: googleClientId.trim(),
+      };
+      if (googleClientSecret.trim()) {
+        payload.google_client_secret = googleClientSecret.trim();
+      }
+
+      const res = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = json.error || 'Could not save Google Login settings.';
+        setActionMsg({ type: 'err', text: msg });
+        showToast(msg, 'error');
+        return;
+      }
+      setGoogleClientSecret('');
+      const msg = 'Google Login settings saved and credentials encrypted.';
+      setActionMsg({ type: 'ok', text: msg });
+      showToast(msg, 'success');
+      await Promise.all([loadAdminOverview(token), refreshBranding()]);
+    } catch {
+      const msg = 'Network error saving Google Login settings.';
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+    } finally {
+      setSavingGoogleAuth(false);
+    }
+  }
+
+  async function handleClearGoogleSecret() {
+    if (!token) return;
+    setSavingGoogleAuth(true);
+    try {
+      const res = await fetch('/api/admin/settings', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ clear_google_client_secret: true }),
+      });
+      const json = await res.json();
+      if (res.ok && json.ok) {
+        setGoogleClientSecret('');
+        showToast('Stored Google Client Secret cleared', 'info');
+        await loadAdminOverview(token);
+      }
+    } finally {
+      setSavingGoogleAuth(false);
+    }
+  }
+
+  function handleSelectTab(tab: AdminTab) {
+    setActiveTab(tab);
+    setMobileDrawerOpen(false);
+  }
+
+  if (authStatusLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
+        <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="h-6 w-36 animate-pulse rounded bg-slate-100" />
+          <div className="mt-4 h-11 w-full animate-pulse rounded-lg bg-slate-100" />
+          <div className="mt-3 h-11 w-full animate-pulse rounded-lg bg-slate-100" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!token) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 bg-[radial-gradient(ellipse_at_top,_rgba(79,70,229,0.08),_transparent_55%)] px-4 py-10">
+        <div className="w-full max-w-sm">
+          <div className="mb-4 flex items-center justify-between text-xs text-slate-600">
+            <Link href="/" className="inline-flex items-center">
+              <BrandMark size="sm" showText />
+            </Link>
+            <Link href="/dashboard" className="font-medium hover:text-slate-900">
+              Merchant Dashboard
+            </Link>
+          </div>
+
+          <PageTransition>
+            <div className={`${ADMIN_CARD_CLASS} p-6 shadow-xl shadow-indigo-950/[0.06]`}>
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-600/20">
+                <Lock className="h-5 w-5" aria-hidden="true" />
+              </div>
+
+              <h1 className="mt-4 font-display text-lg font-bold text-slate-900">
+                {needsSetup ? 'Claim Admin Control Workspace' : 'Admin Control Sign-In'}
+              </h1>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                {needsSetup
+                  ? 'Set a one-time admin passcode for this workspace to unlock global devices, SMS queue, and merchant controls.'
+                  : envConfigured
+                    ? 'Enter your configured admin passcode to manage devices, SMS queues, and merchants.'
+                    : 'Enter your claimed admin passcode to access global devices, SMS queue, and merchant usage.'}
+              </p>
+
+              <form onSubmit={handleAdminAuthSubmit} className="mt-5 space-y-3">
+                <div>
+                  <label htmlFor="admin-passcode" className="block text-xs font-medium text-slate-700">
+                    {needsSetup ? 'Create Admin Passcode' : 'Admin Passcode'}
+                  </label>
+                  <input
+                    id="admin-passcode"
+                    type="password"
+                    required
+                    minLength={6}
+                    value={passcode}
+                    onChange={(e) => setPasscode(e.target.value)}
+                    placeholder="Minimum 6 characters"
+                    className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                  />
+                </div>
+
+                {needsSetup ? (
+                  <div>
+                    <label htmlFor="admin-passcode-confirm" className="block text-xs font-medium text-slate-700">
+                      Confirm Passcode
+                    </label>
+                    <input
+                      id="admin-passcode-confirm"
+                      type="password"
+                      required
+                      minLength={6}
+                      value={confirmPasscode}
+                      onChange={(e) => setConfirmPasscode(e.target.value)}
+                      placeholder="Re-enter passcode"
+                      className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                    />
+                  </div>
+                ) : null}
+
+                {authError ? (
+                  <p role="alert" className="text-xs font-medium text-rose-700">
+                    {authError}
+                  </p>
+                ) : null}
+
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="flex w-full min-h-[46px] items-center justify-center rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 text-sm font-semibold text-white shadow-md shadow-indigo-600/20 transition-all hover:from-indigo-700 hover:to-violet-700 active:scale-[0.98] disabled:opacity-60"
+                >
+                  {authBusy
+                    ? 'Verifying...'
+                    : needsSetup
+                      ? 'Set Passcode & Open Admin'
+                      : 'Sign In to Admin Workspace'}
+                </button>
+              </form>
+            </div>
+          </PageTransition>
+        </div>
+      </div>
+    );
+  }
+
+  const smsQ = smsQuery.trim().toLowerCase();
+  const visibleSms = (data?.sms_queue ?? []).filter((row) => {
+    if (onlyUnmatched && row.status !== 'unused') return false;
+    if (!smsQ) return true;
+    return (
+      row.trx_id.toLowerCase().includes(smsQ) ||
+      row.merchant_name.toLowerCase().includes(smsQ) ||
+      row.sender_number.toLowerCase().includes(smsQ) ||
+      row.raw_body.toLowerCase().includes(smsQ) ||
+      PROVIDER_META[row.provider].shortLabel.toLowerCase().includes(smsQ)
+    );
+  });
+
+  const merchQ = merchantQuery.trim().toLowerCase();
+  const visibleMerchants = (data?.merchants ?? []).filter((m) => {
+    if (!merchQ) return true;
+    return (
+      m.business_name.toLowerCase().includes(merchQ) ||
+      m.name.toLowerCase().includes(merchQ) ||
+      m.email.toLowerCase().includes(merchQ)
+    );
+  });
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 pb-20 md:pb-0">
+      <div className="mx-auto flex min-h-screen max-w-[1440px]">
+        {/* Desktop Collapsible Admin Sidebar */}
+        <aside
+          className={`hidden md:flex md:shrink-0 md:flex-col border-r border-slate-200 bg-white transition-[width] duration-200 ease-out ${
+            sidebarCollapsed ? 'md:w-[72px]' : 'md:w-[248px]'
+          }`}
+        >
+          <div className="flex h-14 items-center justify-between border-b border-slate-200 px-3.5">
+            <Link
+              href="/"
+              className="flex items-center gap-2.5 overflow-hidden whitespace-nowrap"
+              title={`${branding.site_name} Home`}
+            >
+              <BrandMark size="md" showText={!sidebarCollapsed} />
+            </Link>
+
+            {!sidebarCollapsed ? (
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed(true)}
+                aria-label="Collapse admin sidebar"
+                title="Collapse sidebar"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+              >
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+
+          {sidebarCollapsed ? (
+            <div className="flex justify-center border-b border-slate-100 py-2">
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed(false)}
+                aria-label="Expand admin sidebar"
+                title="Expand sidebar"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+              >
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
+
+          <nav aria-label="Admin sections" className="flex-1 space-y-1 p-2.5">
+            {ADMIN_NAV.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              const flagged = data?.totals.flagged_attempts ?? 0;
+              const showBadge = item.id === 'fraud' && flagged > 0;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectTab(item.id)}
+                  title={item.label}
+                  aria-label={item.label}
+                  className={`flex w-full min-h-[42px] items-center rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
+                    sidebarCollapsed ? 'justify-center px-0' : 'justify-between px-3'
+                  } ${
+                    active
+                      ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {!sidebarCollapsed ? <span className="truncate">{item.label}</span> : null}
+                  </span>
+                  {!sidebarCollapsed && showBadge ? (
+                    <span className="rounded-md bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700 tabular-nums">
+                      {flagged}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="border-t border-slate-200 p-2.5 space-y-1">
+            <Link
+              href="/dashboard"
+              title="Merchant Panel"
+              className={`flex min-h-[40px] items-center rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 ${
+                sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-3'
+              }`}
+            >
+              <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {!sidebarCollapsed ? <span>Merchant Panel</span> : null}
+            </Link>
+            <button
+              type="button"
+              onClick={() => setToken(null)}
+              title="Sign Out"
+              aria-label="Sign out of admin workspace"
+              className={`flex w-full min-h-[40px] items-center rounded-xl text-xs font-semibold text-rose-700 hover:bg-rose-50 ${
+                sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-3'
+              }`}
+            >
+              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {!sidebarCollapsed ? <span>Sign Out</span> : null}
+            </button>
+          </div>
+        </aside>
+
+        {/* Mobile Slide-Out Drawer */}
+        <AnimatePresence>
+          {mobileDrawerOpen ? (
+            <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Admin menu">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16 }}
+                onClick={() => setMobileDrawerOpen(false)}
+                className="fixed inset-0 bg-slate-950/40 backdrop-blur-[2px]"
+              />
+              <motion.aside
+                initial={prefersReduced ? { opacity: 0 } : { x: '-100%' }}
+                animate={prefersReduced ? { opacity: 1 } : { x: 0 }}
+                exit={prefersReduced ? { opacity: 0 } : { x: '-100%' }}
+                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                className="fixed inset-y-0 left-0 flex w-[272px] max-w-[82vw] flex-col bg-white shadow-2xl"
+              >
+                <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
+                  <Link href="/" className="flex items-center gap-2.5">
+                    <BrandMark size="md" showText={false} />
+                    <span className="font-display text-base font-bold text-slate-900">
+                      {branding.site_name} Admin
+                    </span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setMobileDrawerOpen(false)}
+                    aria-label="Close admin menu"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                  >
+                    <X className="h-5 w-5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <nav className="flex-1 space-y-1 p-3">
+                  {ADMIN_NAV.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectTab(item.id)}
+                        className={`flex w-full min-h-[44px] items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors ${
+                          active
+                            ? 'bg-indigo-50 text-indigo-700 font-semibold'
+                            : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                <div className="border-t border-slate-200 p-3 space-y-1">
+                  <Link
+                    href="/dashboard"
+                    onClick={() => setMobileDrawerOpen(false)}
+                    className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    <LayoutDashboard className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+                    <span>Switch to Merchant Panel</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileDrawerOpen(false);
+                      setToken(null);
+                    }}
+                    className="flex w-full min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                  >
+                    <LogOut className="h-4 w-4" aria-hidden="true" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              </motion.aside>
+            </div>
+          ) : null}
+        </AnimatePresence>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header
+            className={`sticky top-0 z-20 flex items-center justify-between gap-3 border-b px-3.5 transition-all duration-200 sm:px-6 ${
+              scrolled
+                ? 'h-12 border-slate-200/80 bg-white/88 shadow-sm backdrop-blur-md'
+                : 'h-14 border-slate-200/90 bg-white/95 backdrop-blur-sm'
+            }`}
+          >
+            <div className="flex min-w-0 items-center gap-2 text-sm">
+              <button
+                type="button"
+                onClick={() => setMobileDrawerOpen(true)}
+                aria-label="Open admin navigation drawer"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 active:scale-[0.98] md:hidden shrink-0"
+              >
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <span className="hidden text-slate-500 md:inline">Admin</span>
+              <span className="hidden text-slate-300 md:inline" aria-hidden="true">/</span>
+              <h1 className="font-display font-bold text-slate-900 truncate">
+                {activeTab === 'devices'
+                  ? 'Android Device Heartbeats'
+                  : activeTab === 'sms'
+                    ? 'Global SMS Queue'
+                    : activeTab === 'merchants'
+                      ? 'Merchants & API Usage'
+                      : activeTab === 'fraud'
+                        ? 'Anti-Fraud Shield & Blacklist'
+                        : 'Gateway & BEP20 Settings'}
+              </h1>
+              {data ? (
+                <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 shrink-0">
+                  <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  </span>
+                  <span>Live</span>
+                </span>
+              ) : null}
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  loadAdminOverview(token);
+                  checkForUpdates(token);
+                }}
+                disabled={loadingData}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-50 active:scale-[0.98] whitespace-nowrap"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loadingData ? 'animate-spin' : ''}`} aria-hidden="true" />
+                <span className="hidden sm:inline">Refresh</span>
+              </button>
+            </div>
+          </header>
+
+          <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
+            <PageTransition>
+              {data ? (
+                <div className="space-y-6">
+                  {/* Admin-Only Update Available Banner */}
+                  <AnimatePresence initial={false}>
+                    {updateInfo?.update_available && !updateBannerDismissed ? (
+                      <motion.section
+                        key="admin-update-banner"
+                        role="status"
+                        aria-live="polite"
+                        initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                        className={`relative overflow-hidden rounded-2xl border p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_28px_-14px_rgba(79,70,229,0.28)] ${
+                          updateState === 'started'
+                            ? 'border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-teal-50/80 ring-1 ring-inset ring-white'
+                            : 'border-indigo-200/90 bg-gradient-to-r from-indigo-50/95 via-white to-violet-50/90 ring-1 ring-inset ring-white'
+                        }`}
+                      >
+                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex items-start gap-3.5 min-w-0">
+                            <div
+                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm ${
+                                updateState === 'started'
+                                  ? 'bg-gradient-to-br from-emerald-600 to-teal-600 shadow-emerald-600/20'
+                                  : 'bg-gradient-to-br from-indigo-600 to-violet-600 shadow-indigo-600/20'
+                              }`}
+                            >
+                              {updateState === 'updating' ? (
+                                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                              ) : updateState === 'started' ? (
+                                <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+                              ) : (
+                                <ArrowUpCircle className="h-5 w-5" aria-hidden="true" />
+                              )}
+                            </div>
+
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h2 className="font-display text-sm font-bold text-slate-900">
+                                  {updateState === 'started'
+                                    ? 'Update in Progress'
+                                    : updateState === 'updating'
+                                      ? 'Starting Update'
+                                      : 'Update Available'}
+                                </h2>
+                                <span
+                                  className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums ring-1 ${
+                                    updateState === 'started'
+                                      ? 'bg-emerald-100/70 text-emerald-800 ring-emerald-200/80'
+                                      : 'bg-indigo-100/80 text-indigo-800 ring-indigo-200/80'
+                                  }`}
+                                >
+                                  v{updateInfo.current_version} → v{updateInfo.latest_version}
+                                </span>
+                              </div>
+
+                              {updateState === 'updating' || updateState === 'started' ? (
+                                <p
+                                  className={`mt-1 text-xs font-medium ${
+                                    updateState === 'started' ? 'text-emerald-800' : 'text-indigo-800'
+                                  }`}
+                                >
+                                  {updateFeedback || 'Updating your site... Your data stays completely safe.'}
+                                </p>
+                              ) : (
+                                <>
+                                  <p className="mt-1 text-xs leading-relaxed text-slate-600 line-clamp-2">
+                                    {updateInfo.release_notes ||
+                                      'A new release with performance and reliability improvements is ready to install. Your data stays completely safe.'}
+                                  </p>
+                                  {updateState === 'error' && updateFeedback ? (
+                                    <p role="alert" className="mt-1 text-xs font-medium text-rose-700">
+                                      {updateFeedback}
+                                    </p>
+                                  ) : null}
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0 sm:pl-3">
+                            {updateState === 'started' ? (
+                              <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-sm whitespace-nowrap">
+                                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                                <span>Update Started</span>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={handleTriggerUpdate}
+                                disabled={updateState === 'updating'}
+                                className="inline-flex min-h-[40px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 text-xs font-semibold text-white shadow-md shadow-indigo-600/20 transition-all hover:from-indigo-700 hover:to-violet-700 active:scale-[0.98] disabled:opacity-75 whitespace-nowrap"
+                              >
+                                {updateState === 'updating' ? (
+                                  <>
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                    <span>Updating...</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ArrowUpCircle className="h-4 w-4" aria-hidden="true" />
+                                    <span>Update Now</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+
+                            {updateState !== 'updating' ? (
+                              <button
+                                type="button"
+                                onClick={() => setUpdateBannerDismissed(true)}
+                                aria-label="Dismiss update banner"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-200/60 hover:text-slate-700"
+                              >
+                                <X className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                      </motion.section>
+                    ) : null}
+                  </AnimatePresence>
+
+                  {/* Global Totals */}
+                  <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                    <ScrollReveal delayMs={0}>
+                      <div className={`${ADMIN_CARD_CLASS} h-full p-4 transition-transform duration-200 hover:-translate-y-0.5`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-medium text-slate-500">Global Verified Today</p>
+                          <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200/70">
+                            Verified
+                          </span>
+                        </div>
+                        <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                          <AnimatedCounter value={data.totals.global_verified_bdt} mode="bdt" />
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-500">All connected merchant sites</p>
+                      </div>
+                    </ScrollReveal>
+
+                    <ScrollReveal delayMs={45}>
+                      <div className={`${ADMIN_CARD_CLASS} h-full p-4 transition-transform duration-200 hover:-translate-y-0.5`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-medium text-slate-500">Android Heartbeats</p>
+                          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200/70">
+                            <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+                              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
+                              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                            </span>
+                            <span>Live</span>
+                          </span>
+                        </div>
+                        <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                          <AnimatedCounter value={data.totals.online_devices} /> online
+                        </p>
+                        <p className="mt-0.5 text-xs text-rose-700 tabular-nums">
+                          {data.totals.offline_devices} offline / revoked
+                        </p>
+                      </div>
+                    </ScrollReveal>
+
+                    <ScrollReveal delayMs={90}>
+                      <div className={`${ADMIN_CARD_CLASS} h-full p-4 transition-transform duration-200 hover:-translate-y-0.5`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-medium text-slate-500">Unmatched SMS Queue</p>
+                          <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-700 ring-1 ring-indigo-200/70">
+                            Instant
+                          </span>
+                        </div>
+                        <p className="mt-1.5 font-mono text-2xl font-bold text-amber-700 tabular-nums">
+                          <AnimatedCounter value={data.totals.unmatched_sms} />
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                          {data.totals.total_api_requests} API calls · {data.totals.total_merchants} merchants
+                        </p>
+                      </div>
+                    </ScrollReveal>
+
+                    <ScrollReveal delayMs={135}>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTab('fraud')}
+                        className={`${ADMIN_CARD_CLASS} h-full w-full p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-200 hover:bg-rose-50/30 active:scale-[0.98]`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-medium text-slate-500">Anti-Fraud &amp; Blacklist</p>
+                          <span className="rounded-md bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-700 ring-1 ring-rose-200/70">
+                            Shield
+                          </span>
+                        </div>
+                        <p className="mt-1.5 font-mono text-2xl font-bold text-rose-700 tabular-nums">
+                          <AnimatedCounter value={data.totals.blacklist_count} /> blocked
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                          {data.totals.flagged_attempts} flagged attempts
+                        </p>
+                      </button>
+                    </ScrollReveal>
+                  </section>
+
+                  {actionMsg ? (
+                    <div
+                      role="status"
+                      className={`rounded-xl border px-4 py-3 text-xs font-medium ${
+                        actionMsg.type === 'ok'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                          : 'border-rose-200 bg-rose-50 text-rose-800'
+                      }`}
+                    >
+                      {actionMsg.text}
+                    </div>
+                  ) : null}
+
+                  {/* TAB 1: Connected Android Devices */}
+                  {activeTab === 'devices' ? (
+                    <ScrollReveal>
+                      <section className={ADMIN_CARD_CLASS}>
+                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200/80 p-5">
+                          <div>
+                            <h2 className="font-display text-base font-bold text-slate-900">
+                              Connected Android SMS Forwarders
+                            </h2>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              Monitor real-time device heartbeats, battery health, and revoke compromised forwarders.
+                            </p>
+                          </div>
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                            <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+                              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
+                              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                            </span>
+                            <span>{data.totals.online_devices} Live</span>
+                          </span>
+                        </div>
+
+                        <div className="divide-y divide-slate-100">
+                          {data.devices.map((dev) => {
+                            const isOnline = dev.status === 'online';
+                            return (
+                              <div
+                                key={dev.id}
+                                className="flex flex-col gap-3 p-4 transition-colors hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                                    <span className="font-semibold text-slate-900">{dev.device_name}</span>
+                                    <span aria-hidden="true" className="text-slate-300">·</span>
+                                    <span className="text-xs text-slate-600">{dev.merchant_name}</span>
+                                    <span aria-hidden="true" className="text-slate-300">·</span>
+                                    <span
+                                      className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
+                                        isOnline ? 'text-emerald-700' : 'text-rose-700'
+                                      }`}
+                                    >
+                                      {isOnline ? (
+                                        <span className="relative flex h-2 w-2" aria-hidden="true">
+                                          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
+                                          <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                                        </span>
+                                      ) : (
+                                        <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+                                      )}
+                                      {isOnline ? <Wifi className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+                                      <span>
+                                        {dev.status === 'online'
+                                          ? 'Online'
+                                          : dev.status === 'revoked'
+                                            ? 'Revoked'
+                                            : 'Offline'}
+                                      </span>
+                                    </span>
+                                  </div>
+                                  <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500 tabular-nums">
+                                    <span>{dev.sim_slot}</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="inline-flex items-center gap-1">
+                                      <Battery className="h-3.5 w-3.5" aria-hidden="true" />
+                                      {dev.battery_level}%
+                                    </span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>{dev.sms_received_count} SMS relayed</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="inline-flex items-center gap-1">
+                                      <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+                                      Heartbeat {formatRelativeTime(dev.last_heartbeat_at)}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                  {dev.status !== 'online' ? (
+                                    <button
+                                      type="button"
+                                      disabled={busyRowId === dev.id}
+                                      onClick={() => handleDeviceStatusChange(dev.id, 'online')}
+                                      className="min-h-[36px] rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 transition-all hover:bg-emerald-100 active:scale-[0.98] whitespace-nowrap"
+                                    >
+                                      Mark Online
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={busyRowId === dev.id}
+                                      onClick={() => handleDeviceStatusChange(dev.id, 'offline')}
+                                      className="min-h-[36px] rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-all hover:bg-slate-50 active:scale-[0.98] whitespace-nowrap"
+                                    >
+                                      Set Offline
+                                    </button>
+                                  )}
+                                  {dev.status !== 'revoked' ? (
+                                    <button
+                                      type="button"
+                                      disabled={busyRowId === dev.id}
+                                      onClick={() => handleDeviceStatusChange(dev.id, 'revoked')}
+                                      className="min-h-[36px] rounded-lg border border-rose-200 bg-white px-3 text-xs font-medium text-rose-700 transition-all hover:bg-rose-50 active:scale-[0.98] whitespace-nowrap"
+                                    >
+                                      Revoke
+                                    </button>
+                                  ) : null}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    </ScrollReveal>
+                  ) : null}
+
+                  {/* TAB 2: Global SMS Queue + Manual Match */}
+                  {activeTab === 'sms' ? (
+                    <ScrollReveal>
+                      <section className={ADMIN_CARD_CLASS}>
+                        <div className="flex flex-col gap-3 border-b border-slate-200/80 p-5">
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h2 className="font-display text-base font-bold text-slate-900">
+                                  Global SMS Queue &amp; Manual Reconciliation
+                                </h2>
+                                <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-700 ring-1 ring-indigo-200/70">
+                                  Instant
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                Manually approve or match unmatched TrxIDs to pending merchant invoices instantly.
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 self-start sm:self-auto">
+                              <button
+                                type="button"
+                                onClick={() => setOnlyUnmatched(true)}
+                                className={`min-h-[34px] rounded-lg px-3 text-xs font-medium transition-all active:scale-[0.98] whitespace-nowrap ${
+                                  onlyUnmatched
+                                    ? 'bg-white text-indigo-700 shadow-sm'
+                                    : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                              >
+                                Unmatched ({data.totals.unmatched_sms})
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setOnlyUnmatched(false)}
+                                className={`min-h-[34px] rounded-lg px-3 text-xs font-medium transition-all active:scale-[0.98] whitespace-nowrap ${
+                                  !onlyUnmatched
+                                    ? 'bg-white text-indigo-700 shadow-sm'
+                                    : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                              >
+                                All SMS ({data.sms_queue.length})
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Quick Search Input */}
+                          <div className="relative max-w-md">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                            <input
+                              type="text"
+                              value={smsQuery}
+                              onChange={(e) => setSmsQuery(e.target.value)}
+                              placeholder="Search TrxID, merchant, sender, or wallet..."
+                              aria-label="Filter global SMS queue"
+                              className="block w-full min-h-[40px] rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                            />
+                            {smsQuery ? (
+                              <button
+                                type="button"
+                                onClick={() => setSmsQuery('')}
+                                aria-label="Clear SMS filter"
+                                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                              >
+                                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        {visibleSms.length === 0 ? (
+                          <div className="p-10 text-center">
+                            {smsQ ? (
+                              <>
+                                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                                  <SearchX className="h-6 w-6" aria-hidden="true" />
+                                </div>
+                                <p className="mt-3 text-sm font-semibold text-slate-800">No matching SMS entries</p>
+                                <p className="mt-1 text-xs text-slate-500">
+                                  Nothing matched &ldquo;{smsQuery}&rdquo; in this view.
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSmsQuery('');
+                                    setOnlyUnmatched(false);
+                                  }}
+                                  className="mt-4 inline-flex min-h-[36px] items-center rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-50 active:scale-[0.98]"
+                                >
+                                  Reset Filters
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+                                  <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+                                </div>
+                                <p className="mt-3 text-sm font-semibold text-slate-800">All SMS entries are reconciled</p>
+                                <p className="mt-1 text-xs text-slate-500">No unmatched TrxIDs waiting in the queue.</p>
+                              </>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-slate-100">
+                            {visibleSms.map((sms) => {
+                              const matchingPendingInvoices = data.pending_invoices.filter(
+                                (inv) => inv.user_id === sms.user_id
+                              );
+                              return (
+                                <div
+                                  key={sms.id}
+                                  className="flex flex-col gap-3 p-4 transition-colors hover:bg-slate-50/70 lg:flex-row lg:items-center lg:justify-between"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                                      <span className="font-mono text-sm font-semibold text-slate-900">
+                                        <HighlightText text={sms.trx_id} query={smsQuery} />
+                                      </span>
+                                      <CopyButton
+                                        value={sms.trx_id}
+                                        label=""
+                                        ariaLabel={`Copy TrxID ${sms.trx_id}`}
+                                        toastText={`Copied TrxID ${sms.trx_id}`}
+                                        className="min-h-[26px] px-1.5 py-0.5 text-[10px]"
+                                      />
+                                      <span aria-hidden="true" className="text-slate-300">·</span>
+                                      <span className={`font-semibold ${PROVIDER_META[sms.provider].accentText}`}>
+                                        <HighlightText text={PROVIDER_META[sms.provider].shortLabel} query={smsQuery} />
+                                      </span>
+                                      <span aria-hidden="true" className="text-slate-300">·</span>
+                                      <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                                        {formatBdt(sms.amount_bdt)}
+                                      </span>
+                                      <span aria-hidden="true" className="text-slate-300">·</span>
+                                      <span className="text-slate-600">
+                                        <HighlightText text={sms.merchant_name} query={smsQuery} />
+                                      </span>
+                                      <span aria-hidden="true" className="text-slate-300">·</span>
+                                      <span
+                                        className={`font-medium ${
+                                          sms.status === 'unused' ? 'text-amber-700' : 'text-emerald-700'
+                                        }`}
+                                      >
+                                        {sms.status === 'unused'
+                                          ? 'Unmatched'
+                                          : sms.status === 'manual'
+                                            ? 'Manual Match'
+                                            : 'Matched'}
+                                      </span>
+                                    </div>
+                                    <p className="mt-1 text-xs text-slate-500">
+                                      <HighlightText text={sms.raw_body} query={smsQuery} />
+                                    </p>
+                                    <p className="mt-1 font-mono text-[11px] text-slate-400 tabular-nums">
+                                      Sender <HighlightText text={sms.sender_number} query={smsQuery} /> · {formatRelativeTime(sms.received_at)}
+                                    </p>
+                                  </div>
+
+                                  {sms.status === 'unused' ? (
+                                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center shrink-0">
+                                      <select
+                                        aria-label={`Select invoice for TrxID ${sms.trx_id}`}
+                                        value={selectedInvoiceBySms[sms.id] ?? ''}
+                                        onChange={(e) =>
+                                          setSelectedInvoiceBySms((prev) => ({
+                                            ...prev,
+                                            [sms.id]: e.target.value,
+                                          }))
+                                        }
+                                        className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-indigo-600 focus:outline-none"
+                                      >
+                                        <option value="">Approve without invoice</option>
+                                        {matchingPendingInvoices.map((inv) => (
+                                          <option key={inv.id} value={inv.id}>
+                                            {inv.track_id} · {formatBdt(inv.amount_bdt)} ({inv.customer_name || 'Customer'})
+                                          </option>
+                                        ))}
+                                      </select>
+                                      <button
+                                        type="button"
+                                        disabled={busyRowId === sms.id}
+                                        onClick={() => handleManualApproveSms(sms.id, sms.trx_id)}
+                                        className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 text-xs font-semibold text-white transition-all hover:from-indigo-700 hover:to-violet-700 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                                      >
+                                        <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span>Approve &amp; Match</span>
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-1 font-mono text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200/70 shrink-0">
+                                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                      <span>{sms.matched_invoice_id ? `Invoice ${sms.matched_invoice_id}` : 'Approved'}</span>
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </section>
+                    </ScrollReveal>
+                  ) : null}
+
+                  {/* TAB 3: Merchants & API Usage */}
+                  {activeTab === 'merchants' ? (
+                    <ScrollReveal>
+                      <section className={`${ADMIN_CARD_CLASS} overflow-hidden`}>
+                        <div className="flex flex-col gap-3 border-b border-slate-200/80 p-5 sm:flex-row sm:items-center sm:justify-between">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h2 className="font-display text-base font-bold text-slate-900">
+                                Merchants &amp; Daily API Usage
+                              </h2>
+                              <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200/70">
+                                Verified
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              Verified BDT throughput, active API keys, and connected Android device health per merchant.
+                            </p>
+                          </div>
+
+                          <div className="relative w-full sm:w-64">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                            <input
+                              type="text"
+                              value={merchantQuery}
+                              onChange={(e) => setMerchantQuery(e.target.value)}
+                              placeholder="Search merchant or email..."
+                              aria-label="Filter merchants"
+                              className="block w-full min-h-[38px] rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                            />
+                            {merchantQuery ? (
+                              <button
+                                type="button"
+                                onClick={() => setMerchantQuery('')}
+                                aria-label="Clear merchant search"
+                                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                              >
+                                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        {visibleMerchants.length === 0 ? (
+                          <div className="p-10 text-center">
+                            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                              <SearchX className="h-6 w-6" aria-hidden="true" />
+                            </div>
+                            <p className="mt-3 text-sm font-semibold text-slate-800">No merchants matched</p>
+                            <p className="mt-1 text-xs text-slate-500">
+                              No business matched &ldquo;{merchantQuery}&rdquo;.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setMerchantQuery('')}
+                              className="mt-4 inline-flex min-h-[36px] items-center rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-50 active:scale-[0.98]"
+                            >
+                              Clear Search
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                                <tr>
+                                  <th className="px-5 py-3 font-semibold">Merchant</th>
+                                  <th className="px-5 py-3 font-semibold text-right">Daily Verified</th>
+                                  <th className="px-5 py-3 font-semibold text-right">API Calls Today</th>
+                                  <th className="px-5 py-3 font-semibold text-right">Active Keys</th>
+                                  <th className="px-5 py-3 font-semibold text-right">Devices Online</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {visibleMerchants.map((m) => (
+                                  <tr key={m.id} className="transition-colors hover:bg-slate-50/70">
+                                    <td className="px-5 py-3.5">
+                                      <div className="font-semibold text-slate-900">
+                                        <HighlightText text={m.business_name} query={merchantQuery} />
+                                      </div>
+                                      <div className="mt-0.5 text-[11px] text-slate-500">
+                                        <HighlightText text={m.name} query={merchantQuery} /> · <HighlightText text={m.email} query={merchantQuery} />
+                                      </div>
+                                    </td>
+                                    <td className="px-5 py-3.5 text-right font-mono font-semibold text-emerald-700 tabular-nums">
+                                      {formatBdt(m.daily_verified_bdt)}
+                                    </td>
+                                    <td className="px-5 py-3.5 text-right font-mono text-slate-900 tabular-nums">
+                                      {m.api_requests_today}
+                                    </td>
+                                    <td className="px-5 py-3.5 text-right font-mono text-slate-700 tabular-nums">
+                                      {m.active_keys}
+                                    </td>
+                                    <td className="px-5 py-3.5 text-right font-mono text-slate-700 tabular-nums">
+                                      <span className="inline-flex items-center justify-end gap-1.5">
+                                        {m.online_devices > 0 ? (
+                                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                                        ) : null}
+                                        <span>{m.online_devices}/{m.total_devices}</span>
+                                      </span>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </section>
+                    </ScrollReveal>
+                  ) : null}
+
+                  {/* TAB 4: Anti-Fraud Shield & Admin Blacklist */}
+                  {activeTab === 'fraud' ? (
+                    <div className="space-y-6">
+                      {/* Admin Blacklist Manager */}
+                      <ScrollReveal>
+                        <section className={`${ADMIN_CARD_CLASS} p-5`}>
+                          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                              <h2 className="font-display text-base font-bold text-slate-900">
+                                Admin Blacklist (Blocked Senders &amp; Flagged TrxIDs)
+                              </h2>
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                Blocked sender numbers and TrxIDs are rejected automatically across all hosted checkout verifications and incoming SMS feeds.
+                              </p>
+                            </div>
+                          </div>
+
+                        <form
+                          onSubmit={handleAddBlacklist}
+                          className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12"
+                        >
+                          <div className="lg:col-span-3">
+                            <label htmlFor="bl-type" className="block text-xs font-medium text-slate-700">
+                              Block Type
+                            </label>
+                            <select
+                              id="bl-type"
+                              value={blType}
+                              onChange={(e) => setBlType(e.target.value as BlacklistEntryType)}
+                              className="mt-1 block w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                            >
+                              <option value="sender">Sender Phone Number</option>
+                              <option value="trx_id">Flagged TrxID</option>
+                            </select>
+                          </div>
+
+                          <div className="lg:col-span-3">
+                            <label htmlFor="bl-value" className="block text-xs font-medium text-slate-700">
+                              {blType === 'sender' ? 'Sender Number' : 'Transaction ID'}
+                            </label>
+                            <input
+                              id="bl-value"
+                              type="text"
+                              required
+                              value={blValue}
+                              onChange={(e) => setBlValue(e.target.value)}
+                              placeholder={blType === 'sender' ? '017XXXXXXXX' : 'e.g. FAKE998877'}
+                              className="mt-1 block w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                            />
+                          </div>
+
+                          <div className="lg:col-span-4">
+                            <label htmlFor="bl-reason" className="block text-xs font-medium text-slate-700">
+                              Reason
+                            </label>
+                            <input
+                              id="bl-reason"
+                              type="text"
+                              value={blReason}
+                              onChange={(e) => setBlReason(e.target.value)}
+                              placeholder="Repeated fake SMS or chargeback abuse"
+                              className="mt-1 block w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                            />
+                          </div>
+
+                          <div className="flex items-end lg:col-span-2">
+                            <button
+                              type="submit"
+                              disabled={blBusy}
+                              className="inline-flex w-full min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-rose-700 px-3.5 text-xs font-semibold text-white transition-all hover:bg-rose-800 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                            >
+                              <Plus className="h-4 w-4" aria-hidden="true" />
+                              <span>{blBusy ? 'Blocking...' : 'Block Entry'}</span>
+                            </button>
+                          </div>
+                        </form>
+
+                        <div className="mt-5 divide-y divide-slate-100 border-t border-slate-200">
+                          {(data.blacklist ?? []).length === 0 ? (
+                            <div className="py-6 text-center text-xs text-slate-500">
+                              No blacklisted senders or TrxIDs currently active.
+                            </div>
+                          ) : (
+                            (data.blacklist ?? []).map((entry) => (
+                              <div
+                                key={entry.id}
+                                className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 font-semibold text-rose-700 ring-1 ring-rose-200/80">
+                                      <Ban className="h-3 w-3" aria-hidden="true" />
+                                      <span>{entry.entry_type === 'sender' ? 'Sender Number' : 'Flagged TrxID'}</span>
+                                    </span>
+                                    <span className="font-mono text-sm font-bold text-slate-900">
+                                      {entry.value}
+                                    </span>
+                                    <span aria-hidden="true" className="text-slate-300">·</span>
+                                    <span className="font-mono text-slate-500 tabular-nums">
+                                      {formatRelativeTime(entry.created_at)}
+                                    </span>
+                                  </div>
+                                  <p className="mt-1 text-xs text-slate-600">{entry.reason}</p>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  disabled={busyRowId === entry.id}
+                                  onClick={() => handleRemoveBlacklist(entry.id, entry.value)}
+                                  className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-all hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 active:scale-[0.98] whitespace-nowrap shrink-0 self-start sm:self-auto"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Remove</span>
+                                </button>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                        </section>
+                      </ScrollReveal>
+
+                      {/* Suspicious & Repeated Failed Attempts */}
+                      <ScrollReveal delayMs={60}>
+                        <section className={ADMIN_CARD_CLASS}>
+                          <div className="border-b border-slate-200/80 p-5">
+                            <h2 className="font-display text-base font-bold text-slate-900">
+                              Suspicious &amp; Auto-Flagged Verification Attempts
+                            </h2>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              Repeated failed TrxID submissions from the same IP or invoice trigger automatic temporary cooldown throttling.
+                            </p>
+                          </div>
+
+                          {(data.fraud_alerts ?? []).length === 0 ? (
+                            <div className="p-8 text-center">
+                              <ShieldCheck className="mx-auto h-7 w-7 text-emerald-600" aria-hidden="true" />
+                              <p className="mt-2 text-sm font-medium text-slate-800">No suspicious attempts detected</p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                Failed verification throttling logs will appear here automatically.
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="divide-y divide-slate-100">
+                              {(data.fraud_alerts ?? []).map((alert) => {
+                                const alreadyBlocked = (data.blacklist ?? []).some(
+                                  (b) => b.entry_type === 'trx_id' && b.value.toUpperCase() === alert.trx_id.toUpperCase()
+                                );
+                                return (
+                                  <div
+                                    key={alert.id}
+                                    className="flex flex-col gap-3 p-4 transition-colors hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                                        <span className="font-mono text-sm font-bold text-slate-900">
+                                          {alert.trx_id}
+                                        </span>
+                                        <CopyButton
+                                          value={alert.trx_id}
+                                          label=""
+                                          ariaLabel={`Copy flagged TrxID ${alert.trx_id}`}
+                                          toastText={`Copied ${alert.trx_id}`}
+                                          className="min-h-[26px] px-1.5 py-0.5 text-[10px]"
+                                        />
+                                        <span aria-hidden="true" className="text-slate-300">·</span>
+                                        <span className={`font-semibold ${PROVIDER_META[alert.provider].accentText}`}>
+                                          {PROVIDER_META[alert.provider].shortLabel}
+                                        </span>
+                                        <span aria-hidden="true" className="text-slate-300">·</span>
+                                        <span
+                                          className={`font-semibold ${
+                                            alert.flagged ? 'text-rose-700' : 'text-amber-700'
+                                          }`}
+                                        >
+                                          {alert.flagged ? 'Auto-Flagged · Cooldown Triggered' : 'Failed Attempt'}
+                                        </span>
+                                      </div>
+                                      <p className="mt-1 text-xs text-slate-600">{alert.reason}</p>
+                                      <p className="mt-1 font-mono text-[11px] text-slate-400 tabular-nums">
+                                        IP {alert.ip_address} · Invoice {alert.invoice_id} · {formatRelativeTime(alert.created_at)}
+                                      </p>
+                                    </div>
+
+                                    <div className="shrink-0">
+                                      {alreadyBlocked ? (
+                                        <span className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-slate-100 px-3 text-xs font-semibold text-slate-500">
+                                          <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                                          <span>Blacklisted</span>
+                                        </span>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          disabled={blBusy}
+                                          onClick={() =>
+                                            submitBlacklistEntry(
+                                              'trx_id',
+                                              alert.trx_id,
+                                              `Flagged repeated attempt from IP ${alert.ip_address}`
+                                            )
+                                          }
+                                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 transition-all hover:bg-rose-100 active:scale-[0.98] whitespace-nowrap"
+                                        >
+                                          <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                                          <span>Block TrxID</span>
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </section>
+                      </ScrollReveal>
+                    </div>
+                  ) : null}
+
+                  {/* TAB 5: Site Branding, Google Login & USDT BEP20 Settings */}
+                  {activeTab === 'settings' ? (
+                    <div className="space-y-6">
+                      {/* 1. Site Branding: Logo, Favicon, Name, Tagline & Optional Domain Override */}
+                      <ScrollReveal>
+                        <section className={`${ADMIN_CARD_CLASS} p-5`}>
+                          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200/80 pb-4">
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h2 className="font-display text-base font-bold text-slate-900">
+                                  Site Branding
+                                </h2>
+                                <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-700 ring-1 ring-indigo-200/70">
+                                  White-Label
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                Customize your site name, tagline, logo, and browser favicon across headers, sidebars, checkout pages, and footers.
+                              </p>
+                            </div>
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+                              <Globe className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                              <span className="truncate max-w-[200px] font-mono">
+                                {(siteUrl.trim().replace(/\/+$/, '') || resolvedOrigin || 'Auto-detected')}
+                              </span>
+                            </span>
+                          </div>
+
+                          <form onSubmit={handleSaveBranding} className="mt-5 space-y-5">
+                            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                              <div>
+                                <label htmlFor="brand-site-name" className="block text-xs font-medium text-slate-700">
+                                  Site Name
+                                </label>
+                                <input
+                                  id="brand-site-name"
+                                  type="text"
+                                  required
+                                  maxLength={80}
+                                  value={siteName}
+                                  onChange={(e) => setSiteName(e.target.value)}
+                                  placeholder="TakaPulse"
+                                  className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                                />
+                              </div>
+
+                              <div>
+                                <label htmlFor="brand-site-tagline" className="block text-xs font-medium text-slate-700">
+                                  Tagline
+                                </label>
+                                <input
+                                  id="brand-site-tagline"
+                                  type="text"
+                                  maxLength={160}
+                                  value={siteTagline}
+                                  onChange={(e) => setSiteTagline(e.target.value)}
+                                  placeholder="Personal Payment Gateway & SMS Auto-Verifier"
+                                  className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label htmlFor="brand-site-url" className="block text-xs font-medium text-slate-700">
+                                Custom Domain Override (Optional)
+                              </label>
+                              <input
+                                id="brand-site-url"
+                                type="url"
+                                value={siteUrl}
+                                onChange={(e) => setSiteUrl(e.target.value)}
+                                placeholder="Leave blank to auto-detect live domain"
+                                className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-xs text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                              />
+                              <p className="mt-1 text-[11px] text-slate-500">
+                                Leave empty to detect your active site domain automatically for API docs, webhooks, and Google callback links.
+                              </p>
+                            </div>
+
+                            {/* Logo & Favicon Upload Grid */}
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                              {/* Site Logo Upload */}
+                              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-slate-900">Site Logo</p>
+                                    <p className="mt-0.5 text-[11px] text-slate-500">
+                                      PNG, JPG, SVG, or WebP (max 1.5 MB). Shown in Header, Sidebar, Checkout &amp; Footer.
+                                    </p>
+                                  </div>
+                                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-1">
+                                    {logoUrl ? (
+                                      // eslint-disable-next-line @next/next/no-img-element
+                                      <img
+                                        src={logoUrl}
+                                        alt="Site logo preview"
+                                        referrerPolicy="no-referrer"
+                                        className="h-full w-full object-contain"
+                                      />
+                                    ) : (
+                                      <ImageIcon className="h-5 w-5 text-slate-400" aria-hidden="true" />
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="mt-3 flex flex-wrap items-center gap-2">
+                                  <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 active:scale-[0.98]">
+                                    {uploadingAsset === 'logo' ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                    ) : (
+                                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                                    )}
+                                    <span>{uploadingAsset === 'logo' ? 'Uploading...' : 'Upload Logo'}</span>
+                                    <input
+                                      type="file"
+                                      accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                                      disabled={uploadingAsset !== null}
+                                      onChange={(e) => {
+                                        const f = e.target.files?.[0] ?? null;
+                                        handleUploadBrandAsset('logo', f);
+                                        e.target.value = '';
+                                      }}
+                                      className="sr-only"
+                                    />
+                                  </label>
+
+                                  {logoUrl ? (
+                                    <button
+                                      type="button"
+                                      disabled={uploadingAsset !== null}
+                                      onClick={() => handleRemoveBrandAsset('logo')}
+                                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-rose-700 hover:bg-rose-50 active:scale-[0.98]"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                      <span>Remove</span>
+                                    </button>
+                                  ) : null}
+                                </div>
+                              </div>
+
+                              {/* Favicon Upload */}
+                              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-slate-900">Browser Favicon</p>
+                                    <p className="mt-0.5 text-[11px] text-slate-500">
+                                      PNG, ICO, or SVG (max 512 KB). Automatically applied to browser tabs.
+                                    </p>
+                                  </div>
+                                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-2">
+                                    {faviconUrl ? (
+                                      // eslint-disable-next-line @next/next/no-img-element
+                                      <img
+                                        src={faviconUrl}
+                                        alt="Favicon preview"
+                                        referrerPolicy="no-referrer"
+                                        className="h-7 w-7 object-contain"
+                                      />
+                                    ) : (
+                                      <Globe className="h-5 w-5 text-slate-400" aria-hidden="true" />
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="mt-3 flex flex-wrap items-center gap-2">
+                                  <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 active:scale-[0.98]">
+                                    {uploadingAsset === 'favicon' ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                    ) : (
+                                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                                    )}
+                                    <span>{uploadingAsset === 'favicon' ? 'Uploading...' : 'Upload Favicon'}</span>
+                                    <input
+                                      type="file"
+                                      accept="image/png,image/x-icon,image/vnd.microsoft.icon,image/svg+xml,.ico"
+                                      disabled={uploadingAsset !== null}
+                                      onChange={(e) => {
+                                        const f = e.target.files?.[0] ?? null;
+                                        handleUploadBrandAsset('favicon', f);
+                                        e.target.value = '';
+                                      }}
+                                      className="sr-only"
+                                    />
+                                  </label>
+
+                                  {faviconUrl ? (
+                                    <button
+                                      type="button"
+                                      disabled={uploadingAsset !== null}
+                                      onClick={() => handleRemoveBrandAsset('favicon')}
+                                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-rose-700 hover:bg-rose-50 active:scale-[0.98]"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                      <span>Remove</span>
+                                    </button>
+                                  ) : null}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex justify-end pt-1">
+                              <button
+                                type="submit"
+                                disabled={savingBranding}
+                                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 text-xs font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                              >
+                                <Save className="h-4 w-4" aria-hidden="true" />
+                                <span>{savingBranding ? 'Saving...' : 'Save Site Branding'}</span>
+                              </button>
+                            </div>
+                          </form>
+                        </section>
+                      </ScrollReveal>
+
+                      {/* 2. Google Login (OAuth 2.0) Settings */}
+                      <ScrollReveal delayMs={40}>
+                        <section className={`${ADMIN_CARD_CLASS} p-5`}>
+                          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200/80 pb-4">
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h2 className="font-display text-base font-bold text-slate-900">
+                                  Google Login
+                                </h2>
+                                <span
+                                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ${
+                                    googleAuthEnabled
+                                      ? 'bg-emerald-50 text-emerald-700 ring-emerald-200/70'
+                                      : 'bg-slate-100 text-slate-600 ring-slate-200/80'
+                                  }`}
+                                >
+                                  {googleAuthEnabled ? 'Enabled' : 'Disabled'}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                Let merchants sign in or create accounts with 1 click using Google. Credentials are encrypted at rest.
+                              </p>
+                            </div>
+
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={googleAuthEnabled}
+                              aria-label="Enable or disable Google Login"
+                              onClick={() => setGoogleAuthEnabled((prev) => !prev)}
+                              className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 ${
+                                googleAuthEnabled ? 'bg-indigo-600' : 'bg-slate-200'
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
+                                  googleAuthEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                                }`}
+                              />
+                            </button>
+                          </div>
+
+                          <form onSubmit={handleSaveGoogleAuth} className="mt-5 space-y-4">
+                            {/* Auto-detected Authorized Redirect URI */}
+                            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3.5">
+                              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                <div className="min-w-0">
+                                  <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-700">
+                                    Authorized Redirect URI (Auto-Detected)
+                                  </p>
+                                  <p className="mt-0.5 break-all font-mono text-xs font-medium text-slate-900">
+                                    {`${(siteUrl.trim().replace(/\/+$/, '') || resolvedOrigin)}/api/auth/google/callback`}
+                                  </p>
+                                </div>
+                                <CopyButton
+                                  value={`${(siteUrl.trim().replace(/\/+$/, '') || resolvedOrigin)}/api/auth/google/callback`}
+                                  label="Copy URI"
+                                  toastText="Google Redirect URI copied"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                              <div>
+                                <label htmlFor="google-client-id" className="block text-xs font-medium text-slate-700">
+                                  Google Client ID
+                                </label>
+                                <input
+                                  id="google-client-id"
+                                  type="text"
+                                  value={googleClientId}
+                                  onChange={(e) => setGoogleClientId(e.target.value)}
+                                  placeholder="1234567890-xxxx.apps.googleusercontent.com"
+                                  className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-xs text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                                />
+                              </div>
+
+                              <div>
+                                <div className="flex items-center justify-between gap-2">
+                                  <label htmlFor="google-client-secret" className="block text-xs font-medium text-slate-700">
+                                    Google Client Secret
+                                  </label>
+                                  {data.settings?.google_client_secret_configured ? (
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
+                                      <KeyRound className="h-2.5 w-2.5" aria-hidden="true" />
+                                      <span>Encrypted &amp; Saved</span>
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <div className="relative mt-1">
+                                  <input
+                                    id="google-client-secret"
+                                    type={showGoogleSecret ? 'text' : 'password'}
+                                    value={googleClientSecret}
+                                    onChange={(e) => setGoogleClientSecret(e.target.value)}
+                                    placeholder={
+                                      data.settings?.google_client_secret_configured
+                                        ? '•••••••••••••••• (enter new secret to replace)'
+                                        : 'GOCSPX-...'
+                                    }
+                                    className="block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white pl-3 pr-10 font-mono text-xs text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowGoogleSecret((v) => !v)}
+                                    aria-label={showGoogleSecret ? 'Hide secret' : 'Show secret'}
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                                  >
+                                    {showGoogleSecret ? (
+                                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                                    ) : (
+                                      <Eye className="h-4 w-4" aria-hidden="true" />
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                              <div className="flex items-center gap-3">
+                                <p className="text-[11px] text-slate-500">
+                                  The saved secret is never shown again after saving.
+                                </p>
+                                {data.settings?.google_client_secret_configured ? (
+                                  <button
+                                    type="button"
+                                    disabled={savingGoogleAuth}
+                                    onClick={handleClearGoogleSecret}
+                                    className="text-[11px] font-semibold text-rose-700 hover:underline"
+                                  >
+                                    Clear Secret
+                                  </button>
+                                ) : null}
+                              </div>
+
+                              <button
+                                type="submit"
+                                disabled={savingGoogleAuth}
+                                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 text-xs font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                              >
+                                <Save className="h-4 w-4" aria-hidden="true" />
+                                <span>{savingGoogleAuth ? 'Saving...' : 'Save Google Login'}</span>
+                              </button>
+                            </div>
+                          </form>
+                        </section>
+                      </ScrollReveal>
+
+                      {/* 3. USDT BEP20 Settings */}
+                      <ScrollReveal delayMs={80}>
+                        <section className={`${ADMIN_CARD_CLASS} p-5`}>
+                          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200/80 pb-4">
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h2 className="font-display text-base font-bold text-slate-900">
+                                  USDT ({USDT_BEP20_NETWORK}) Settings
+                                </h2>
+                                <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200/70">
+                                  No API Key Required
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                Configure your receiving BEP20 wallet address and optional public lookup URL for automatic USDT transfer verification.
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {updateInfo?.current_version ? (
+                                <span className="inline-flex items-center rounded-full border border-indigo-200/80 bg-indigo-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-indigo-700 tabular-nums">
+                                  v{updateInfo.current_version}
+                                </span>
+                              ) : null}
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-700 tabular-nums">
+                                <Coins className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                                <span>{data.totals.used_bep20_count} Verified</span>
+                              </span>
+                            </div>
+                          </div>
+
+                          <form onSubmit={handleSaveSettings} className="mt-5 space-y-4">
+                            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                              <div className="lg:col-span-8">
+                                <label htmlFor="bep20-wallet" className="block text-xs font-medium text-slate-700">
+                                  BEP20 Receiving Wallet Address
+                                </label>
+                                <input
+                                  id="bep20-wallet"
+                                  type="text"
+                                  required
+                                  value={bep20Wallet}
+                                  onChange={(e) => setBep20Wallet(e.target.value)}
+                                  placeholder="0x..."
+                                  className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                                />
+                                <p className="mt-1 text-[11px] text-slate-500">
+                                  Every USDT BEP20 invoice verifies incoming transfers match this exact receiver address on BSC.
+                                </p>
+                              </div>
+
+                              <div className="lg:col-span-4">
+                                <label htmlFor="usdt-bdt-rate" className="block text-xs font-medium text-slate-700">
+                                  USDT → BDT Reference Rate
+                                </label>
+                                <input
+                                  id="usdt-bdt-rate"
+                                  type="number"
+                                  step="0.01"
+                                  min="1"
+                                  required
+                                  value={usdtBdtRate}
+                                  onChange={(e) => setUsdtBdtRate(e.target.value)}
+                                  className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 tabular-nums focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                                />
+                                <p className="mt-1 text-[11px] text-slate-500">
+                                  Used to display BDT equivalents alongside USDT totals.
+                                </p>
+                              </div>
+                            </div>
+
+                            <div>
+                              <label htmlFor="bep20-api-url" className="block text-xs font-medium text-slate-700">
+                                Custom BSC Verification URL (Optional)
+                              </label>
+                              <input
+                                id="bep20-api-url"
+                                type="url"
+                                value={bep20ApiUrl}
+                                onChange={(e) => setBep20ApiUrl(e.target.value)}
+                                placeholder="Leave blank to use automatic public lookup"
+                                className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-xs text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                              />
+                              <p className="mt-1 text-[11px] text-slate-500">
+                                Supports public BSC explorer lookup or compatible node URLs. Leave empty for built-in zero-key fallback.
+                              </p>
+                            </div>
+
+                            <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                              <div className="min-w-0">
+                                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                  Official USDT BEP20 Contract
+                                </p>
+                                <p className="mt-0.5 truncate font-mono text-xs text-slate-800">
+                                  {USDT_BEP20_CONTRACT}
+                                </p>
+                              </div>
+                              <CopyButton
+                                value={USDT_BEP20_CONTRACT}
+                                label="Copy Contract"
+                                toastText="USDT BEP20 contract copied"
+                              />
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                              <p className="text-[11px] text-slate-500">
+                                {data.settings?.updated_at
+                                  ? `Last updated ${formatRelativeTime(data.settings.updated_at)}`
+                                  : 'Default settings active'}
+                              </p>
+                              <button
+                                type="submit"
+                                disabled={savingSettings}
+                                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 text-xs font-semibold text-white shadow-sm shadow-emerald-600/20 transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                              >
+                                <Save className="h-4 w-4" aria-hidden="true" />
+                                <span>{savingSettings ? 'Saving...' : 'Save Settings'}</span>
+                              </button>
+                            </div>
+                          </form>
+                        </section>
+                      </ScrollReveal>
+
+                      <ScrollReveal delayMs={60}>
+                        <section className={`${ADMIN_CARD_CLASS} overflow-hidden`}>
+                          <div className="border-b border-slate-200/80 p-5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h2 className="font-display text-base font-bold text-slate-900">
+                                Verified BEP20 Transaction Registry
+                              </h2>
+                              <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-700 ring-1 ring-indigo-200/70">
+                                Duplicate Lock
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              Every confirmed transaction hash is permanently recorded here so it can never be reused across invoices.
+                            </p>
+                          </div>
+
+                          {(data.used_bep20_txs ?? []).length === 0 ? (
+                            <div className="p-8 text-center">
+                              <Coins className="mx-auto h-7 w-7 text-emerald-600" aria-hidden="true" />
+                              <p className="mt-2 text-sm font-medium text-slate-800">
+                                No verified BEP20 transactions yet
+                              </p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                Confirmed USDT transaction hashes will appear here automatically after verification.
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-left text-xs">
+                                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                                  <tr>
+                                    <th className="px-5 py-3 font-semibold">Transaction Hash</th>
+                                    <th className="px-5 py-3 font-semibold">Invoice</th>
+                                    <th className="px-5 py-3 font-semibold text-right">Amount</th>
+                                    <th className="px-5 py-3 font-semibold">Sender</th>
+                                    <th className="px-5 py-3 font-semibold text-right">Verified</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                  {(data.used_bep20_txs ?? []).map((tx) => (
+                                    <tr key={tx.tx_hash} className="transition-colors hover:bg-slate-50/70">
+                                      <td className="px-5 py-3.5">
+                                        <div className="flex items-center gap-2">
+                                          <span className="font-mono font-semibold text-slate-900">
+                                            {tx.tx_hash.slice(0, 12)}...{tx.tx_hash.slice(-8)}
+                                          </span>
+                                          <CopyButton
+                                            value={tx.tx_hash}
+                                            label=""
+                                            ariaLabel={`Copy tx hash ${tx.tx_hash}`}
+                                            toastText="Transaction hash copied"
+                                            className="min-h-[26px] px-1.5 py-0.5 text-[10px]"
+                                          />
+                                        </div>
+                                      </td>
+                                      <td className="px-5 py-3.5 font-mono text-slate-700">
+                                        {tx.invoice_id}
+                                      </td>
+                                      <td className="px-5 py-3.5 text-right font-mono font-semibold text-emerald-700 tabular-nums">
+                                        {formatUsdt(tx.amount_usdt)}
+                                      </td>
+                                      <td className="px-5 py-3.5 font-mono text-slate-500">
+                                        {tx.sender ? `${tx.sender.slice(0, 8)}...${tx.sender.slice(-6)}` : '—'}
+                                      </td>
+                                      <td className="px-5 py-3.5 text-right font-mono text-slate-500 tabular-nums">
+                                        {formatRelativeTime(tx.verified_at)}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </section>
+                      </ScrollReveal>
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+                  <div className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+                </div>
+              )}
+            </PageTransition>
+          </main>
+        </div>
+      </div>
+
+      {/* Mobile Bottom Nav */}
+      <nav
+        aria-label="Mobile admin navigation"
+        className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
+      >
+        <div className="grid h-14 grid-cols-5 items-center">
+          {ADMIN_NAV.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => handleSelectTab(item.id)}
+                className={`flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
+                  active ? 'text-indigo-700 font-semibold' : 'text-slate-500'
+                }`}
+              >
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                <span>{item.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}
