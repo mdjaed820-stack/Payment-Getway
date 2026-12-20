@@ -28,7 +28,7 @@ export default function HighlightText({ text, query, className = '' }: Highlight
         part.toLowerCase() === trimmed.toLowerCase() ? (
           <mark
             key={idx}
-            className="rounded bg-indigo-100 px-0.5 text-indigo-950 font-semibold"
+            className="rounded bg-indigo-500/30 px-0.5 text-indigo-100 font-semibold"
           >
             {part}
           </mark>

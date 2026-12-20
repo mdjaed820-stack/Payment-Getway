@@ -93,33 +93,33 @@ export default function SmsLogsPanel({
 
   function renderStatusLabel(status: SmsStatus) {
     if (status === 'matched') {
-      return <span className="font-semibold text-emerald-700">Verified</span>;
+      return <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-500/30">Verified</span>;
     }
     if (status === 'manual') {
-      return <span className="font-semibold text-indigo-700">Manual Match</span>;
+      return <span className="inline-flex items-center rounded-full bg-indigo-500/15 px-2 py-0.5 text-[11px] font-semibold text-indigo-300 ring-1 ring-indigo-500/30">Manual Match</span>;
     }
     if (status === 'unused') {
-      return <span className="font-semibold text-amber-700">Unmatched</span>;
+      return <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300 ring-1 ring-amber-500/30">Unmatched</span>;
     }
-    return <span className="font-medium text-slate-500">Ignored</span>;
+    return <span className="inline-flex items-center rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-zinc-400">Ignored</span>;
   }
 
   return (
     <div className="space-y-6">
       {/* Live SMS Ingest Test Bar */}
       <ScrollReveal>
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 ring-1 ring-inset ring-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-14px_rgba(79,70,229,0.12)]">
+        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-sm">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="font-display text-base font-bold text-slate-900">
+                <h2 className="font-display text-base font-bold text-white">
                   Test Live SMS Auto-Verification
                 </h2>
-                <span className="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-200/70 whitespace-nowrap shrink-0">
+                <span className="inline-flex items-center rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-300 ring-1 ring-indigo-500/30 whitespace-nowrap shrink-0">
                   Instant
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-slate-600">
+              <p className="mt-0.5 text-xs text-zinc-400">
                 Simulate an incoming bKash, Nagad, or Rocket SMS from a paired Android device to test automatic TrxID matching.
               </p>
             </div>
@@ -127,14 +127,14 @@ export default function SmsLogsPanel({
 
           <form onSubmit={handleSimulateSms} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div>
-              <label htmlFor="sim-provider" className="block text-xs font-medium text-slate-700">
+              <label htmlFor="sim-provider" className="block text-xs font-medium text-zinc-300">
                 Provider
               </label>
               <select
                 id="sim-provider"
                 value={simProvider}
                 onChange={(e) => setSimProvider(e.target.value as PaymentProvider)}
-                className="mt-1 block w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                className="mt-1 block w-full min-h-[42px] rounded-xl border border-white/10 bg-[#0f111a] px-3 text-sm text-white focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
               >
                 <option value="bkash">bKash</option>
                 <option value="nagad">Nagad</option>
@@ -143,7 +143,7 @@ export default function SmsLogsPanel({
             </div>
 
             <div>
-              <label htmlFor="sim-amount" className="block text-xs font-medium text-slate-700">
+              <label htmlFor="sim-amount" className="block text-xs font-medium text-zinc-300">
                 Amount (BDT)
               </label>
               <input
@@ -154,12 +154,12 @@ export default function SmsLogsPanel({
                 required
                 value={simAmount}
                 onChange={(e) => setSimAmount(e.target.value)}
-                className="mt-1 block w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 tabular-nums focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                className="mt-1 block w-full min-h-[42px] rounded-xl border border-white/10 bg-white/[0.04] px-3 font-mono text-sm text-white tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
               />
             </div>
 
             <div>
-              <label htmlFor="sim-trx" className="block text-xs font-medium text-slate-700">
+              <label htmlFor="sim-trx" className="block text-xs font-medium text-zinc-300">
                 Custom TrxID (optional)
               </label>
               <input
@@ -168,19 +168,19 @@ export default function SmsLogsPanel({
                 value={simTrxId}
                 onChange={(e) => setSimTrxId(e.target.value.toUpperCase())}
                 placeholder="Auto-generated"
-                className="mt-1 block w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm uppercase text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                className="mt-1 block w-full min-h-[42px] rounded-xl border border-white/10 bg-white/[0.04] px-3 font-mono text-sm uppercase text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
               />
             </div>
 
             <div>
-              <label htmlFor="sim-device" className="block text-xs font-medium text-slate-700">
+              <label htmlFor="sim-device" className="block text-xs font-medium text-zinc-300">
                 Android Device
               </label>
               <select
                 id="sim-device"
                 value={simDeviceId || devices[0]?.id || ''}
                 onChange={(e) => setSimDeviceId(e.target.value)}
-                className="mt-1 block w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                className="mt-1 block w-full min-h-[42px] rounded-xl border border-white/10 bg-[#0f111a] px-3 text-sm text-white focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
               >
                 {devices.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -194,7 +194,7 @@ export default function SmsLogsPanel({
               <button
                 type="submit"
                 disabled={simLoading}
-                className="inline-flex w-full min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-xs font-semibold text-white shadow-sm shadow-indigo-600/20 transition-[transform,filter] duration-150 hover:brightness-105 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                className="inline-flex w-full min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-indigo-500/20 transition-[transform,filter] duration-150 hover:brightness-110 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
               >
                 <Send className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{simLoading ? 'Sending...' : 'Push Test SMS'}</span>
@@ -206,7 +206,7 @@ export default function SmsLogsPanel({
             <p
               role="status"
               className={`mt-3 text-xs font-medium ${
-                simMessage.type === 'ok' ? 'text-emerald-700' : 'text-rose-700'
+                simMessage.type === 'ok' ? 'text-emerald-400' : 'text-rose-400'
               }`}
             >
               {simMessage.text}
@@ -217,50 +217,50 @@ export default function SmsLogsPanel({
 
       {/* SMS Logs Table & Quick Search Filter */}
       <ScrollReveal delayMs={60}>
-        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white ring-1 ring-inset ring-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-14px_rgba(79,70,229,0.12)]">
-          <div className="flex flex-col gap-3 border-b border-slate-200/80 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+        <section className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] backdrop-blur-sm">
+          <div className="flex flex-col gap-3 border-b border-white/10 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="font-display text-base font-bold text-slate-900">
+                <h2 className="font-display text-base font-bold text-white">
                   Incoming SMS Logs
                 </h2>
-                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70 whitespace-nowrap shrink-0">
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-500/30 whitespace-nowrap shrink-0">
                   <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
-                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
                   </span>
                   <span>Live</span>
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+              <p className="mt-0.5 text-xs text-zinc-400 tabular-nums">
                 {filtered.length} of {smsLogs.length} entries shown
               </p>
             </div>
 
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               <div className="relative flex-1 sm:w-60 sm:flex-none">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden="true" />
                 <input
                   type="search"
                   aria-label="Search TrxID or sender number"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Search TrxID, sender, invoice..."
-                  className="block w-full min-h-[38px] rounded-xl border border-slate-300 bg-white pl-9 pr-8 text-xs text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                  className="block w-full min-h-[38px] rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-8 text-xs text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                 />
                 {query ? (
                   <button
                     type="button"
                     onClick={() => setQuery('')}
                     aria-label="Clear SMS search"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:bg-white/10 hover:text-white"
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 ) : null}
               </div>
 
-              <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
+              <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-black/40 p-1">
                 {(['all', 'bkash', 'nagad', 'rocket'] as const).map((p) => (
                   <button
                     key={p}
@@ -268,8 +268,8 @@ export default function SmsLogsPanel({
                     onClick={() => setProviderFilter(p)}
                     className={`min-h-[32px] rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors active:scale-[0.98] whitespace-nowrap ${
                       providerFilter === p
-                        ? 'bg-white text-indigo-700 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-400/30'
+                        : 'text-zinc-400 hover:text-white'
                     }`}
                   >
                     {p === 'all' ? 'All' : PROVIDER_META[p].shortLabel}
@@ -277,7 +277,7 @@ export default function SmsLogsPanel({
                 ))}
               </div>
 
-              <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
+              <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-black/40 p-1">
                 {(
                   [
                     ['all', 'All'],
@@ -291,8 +291,8 @@ export default function SmsLogsPanel({
                     onClick={() => setStatusFilter(st)}
                     className={`min-h-[32px] rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors active:scale-[0.98] whitespace-nowrap ${
                       statusFilter === st
-                        ? 'bg-white text-indigo-700 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-400/30'
+                        : 'text-zinc-400 hover:text-white'
                     }`}
                   >
                     {label}
@@ -304,7 +304,7 @@ export default function SmsLogsPanel({
                 type="button"
                 onClick={() => onRefresh()}
                 aria-label="Refresh SMS logs"
-                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 active:scale-[0.98] whitespace-nowrap"
+                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-zinc-200 hover:bg-white/[0.08] active:scale-[0.98] whitespace-nowrap"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Sync</span>
@@ -314,13 +314,13 @@ export default function SmsLogsPanel({
 
           {filtered.length === 0 ? (
             <div className="px-6 py-12 text-center">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-200/70">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-500/30">
                 <Inbox className="h-7 w-7" aria-hidden="true" />
               </div>
-              <p className="mt-3.5 font-display text-sm font-bold text-slate-900">
+              <p className="mt-3.5 font-display text-sm font-bold text-white">
                 No SMS records match your filter
               </p>
-              <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-slate-500">
+              <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-zinc-400">
                 Try clearing your search keyword or push a test SMS above to inspect real-time TrxID matching.
               </p>
               {(query || providerFilter !== 'all' || statusFilter !== 'all') ? (
@@ -331,7 +331,7 @@ export default function SmsLogsPanel({
                     setProviderFilter('all');
                     setStatusFilter('all');
                   }}
-                  className="mt-4 inline-flex min-h-[36px] items-center justify-center rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 active:scale-[0.98]"
+                  className="mt-4 inline-flex min-h-[36px] items-center justify-center rounded-xl border border-indigo-500/30 bg-indigo-500/15 px-3.5 text-xs font-semibold text-indigo-200 hover:bg-indigo-500/25 active:scale-[0.98]"
                 >
                   Reset Filters
                 </button>
@@ -342,7 +342,7 @@ export default function SmsLogsPanel({
               {/* Desktop High-Density Table */}
               <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50/80 text-slate-600">
+                  <thead className="border-b border-white/10 bg-white/[0.04] text-zinc-400">
                     <tr>
                       <th className="px-4 py-3 font-semibold">TrxID</th>
                       <th className="px-4 py-3 font-semibold">Provider &amp; Sender</th>
@@ -352,38 +352,38 @@ export default function SmsLogsPanel({
                       <th className="px-4 py-3 font-semibold text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-white/[0.06]">
                     {filtered.map((row) => (
-                      <tr key={row.id} className="hover:bg-indigo-50/30 transition-colors">
+                      <tr key={row.id} className="hover:bg-white/[0.04] transition-colors">
                         <td className="px-4 py-3">
-                          <div className="font-mono font-semibold text-slate-900">
+                          <div className="font-mono font-semibold text-white">
                             <HighlightText text={row.trx_id} query={query} />
                           </div>
                           {row.matched_invoice_id ? (
-                            <div className="mt-0.5 font-mono text-[11px] text-slate-500">
+                            <div className="mt-0.5 font-mono text-[11px] text-zinc-400">
                               Invoice: <HighlightText text={row.matched_invoice_id} query={query} />
                             </div>
                           ) : null}
                         </td>
                         <td className="px-4 py-3">
-                          <div className="flex items-center gap-1.5 text-slate-800">
+                          <div className="flex items-center gap-1.5 text-zinc-200">
                             <span className={`font-semibold ${PROVIDER_META[row.provider].accentText}`}>
                               {PROVIDER_META[row.provider].shortLabel}
                             </span>
-                            <span aria-hidden="true" className="text-slate-300">·</span>
-                            <span className="font-mono text-slate-600">
+                            <span aria-hidden="true" className="text-zinc-700">·</span>
+                            <span className="font-mono text-zinc-300">
                               <HighlightText text={row.sender_number} query={query} />
                             </span>
                           </div>
-                          <p className="mt-0.5 max-w-md truncate text-[11px] text-slate-500" title={row.raw_body}>
+                          <p className="mt-0.5 max-w-md truncate text-[11px] text-zinc-500" title={row.raw_body}>
                             <HighlightText text={row.raw_body} query={query} />
                           </p>
                         </td>
-                        <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                        <td className="px-4 py-3 text-right font-mono font-semibold text-white tabular-nums">
                           {formatBdt(row.amount_bdt)}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">{renderStatusLabel(row.status)}</td>
-                        <td className="px-4 py-3 font-mono text-slate-500 tabular-nums whitespace-nowrap">
+                        <td className="px-4 py-3 font-mono text-zinc-400 tabular-nums whitespace-nowrap">
                           {formatRelativeTime(row.received_at)}
                         </td>
                         <td className="px-4 py-3 text-right">
@@ -400,20 +400,20 @@ export default function SmsLogsPanel({
               </div>
 
               {/* Mobile Touch-First List Rows */}
-              <div className="divide-y divide-slate-100 md:hidden">
+              <div className="divide-y divide-white/[0.06] md:hidden">
                 {filtered.map((row) => (
                   <div key={row.id} className="p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="font-mono text-sm font-bold text-slate-900">
+                        <div className="font-mono text-sm font-bold text-white">
                           <HighlightText text={row.trx_id} query={query} />
                         </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
                           <span className={`font-semibold ${PROVIDER_META[row.provider].accentText}`}>
                             {PROVIDER_META[row.provider].shortLabel}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span className="font-mono">
+                          <span className="font-mono text-zinc-300">
                             <HighlightText text={row.sender_number} query={query} />
                           </span>
                           <span aria-hidden="true">·</span>
@@ -421,19 +421,19 @@ export default function SmsLogsPanel({
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                        <div className="font-mono text-sm font-bold text-white tabular-nums">
                           {formatBdt(row.amount_bdt)}
                         </div>
-                        <div className="mt-0.5 font-mono text-[11px] text-slate-500 tabular-nums">
+                        <div className="mt-0.5 font-mono text-[11px] text-zinc-400 tabular-nums">
                           {formatRelativeTime(row.received_at)}
                         </div>
                       </div>
                     </div>
-                    <p className="mt-2 line-clamp-2 text-xs text-slate-500">
+                    <p className="mt-2 line-clamp-2 text-xs text-zinc-400">
                       <HighlightText text={row.raw_body} query={query} />
                     </p>
                     <div className="mt-3 flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11px] text-slate-500 truncate">
+                      <span className="font-mono text-[11px] text-zinc-500 truncate">
                         {row.matched_invoice_id ? `Invoice ${row.matched_invoice_id}` : 'Awaiting checkout verify'}
                       </span>
                       <CopyButton

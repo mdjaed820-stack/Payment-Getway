@@ -49,10 +49,10 @@ const NAV_ITEMS: Array<{ id: DashboardTab; label: string; shortLabel: string; ic
 ];
 
 const SITE_ACCENTS = [
-  { bar: 'bg-indigo-600', iconBg: 'bg-indigo-50 text-indigo-700 ring-indigo-200/70' },
-  { bar: 'bg-violet-600', iconBg: 'bg-violet-50 text-violet-700 ring-violet-200/70' },
-  { bar: 'bg-emerald-600', iconBg: 'bg-emerald-50 text-emerald-700 ring-emerald-200/70' },
-  { bar: 'bg-sky-600', iconBg: 'bg-sky-50 text-sky-700 ring-sky-200/70' },
+  { bar: 'bg-indigo-500', iconBg: 'bg-indigo-500/15 text-indigo-300 ring-indigo-500/30' },
+  { bar: 'bg-violet-500', iconBg: 'bg-violet-500/15 text-violet-300 ring-violet-500/30' },
+  { bar: 'bg-emerald-500', iconBg: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30' },
+  { bar: 'bg-sky-500', iconBg: 'bg-sky-500/15 text-sky-300 ring-sky-500/30' },
 ];
 
 export default function MerchantDashboardClient() {
@@ -188,15 +188,15 @@ export default function MerchantDashboardClient() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 pb-20 md:pb-0">
+    <div className="min-h-screen bg-[#09090b] text-zinc-100 pb-20 md:pb-0">
       <div className="mx-auto flex max-w-[1440px] min-h-screen">
         {/* Desktop Collapsible Left Sidebar */}
         <aside
-          className={`hidden md:flex md:shrink-0 md:flex-col border-r border-slate-200/90 bg-white transition-[width] duration-200 ease-out ${
+          className={`hidden md:flex md:shrink-0 md:flex-col border-r border-white/10 bg-[#0c0e16] transition-[width] duration-200 ease-out ${
             sidebarCollapsed ? 'md:w-[72px]' : 'md:w-[248px]'
           }`}
         >
-          <div className="flex h-14 items-center justify-between border-b border-slate-200 px-3.5">
+          <div className="flex h-14 items-center justify-between border-b border-white/10 px-3.5">
             <Link
               href="/"
               className="flex items-center gap-2.5 overflow-hidden whitespace-nowrap"
@@ -211,7 +211,7 @@ export default function MerchantDashboardClient() {
                 onClick={() => setSidebarCollapsed(true)}
                 aria-label="Collapse sidebar"
                 title="Collapse sidebar"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:scale-[0.95] transition-[background-color,transform]"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-white active:scale-[0.95] transition-[background-color,transform]"
               >
                 <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -219,13 +219,13 @@ export default function MerchantDashboardClient() {
           </div>
 
           {sidebarCollapsed ? (
-            <div className="flex justify-center border-b border-slate-100 py-2">
+            <div className="flex justify-center border-b border-white/[0.06] py-2">
               <button
                 type="button"
                 onClick={() => setSidebarCollapsed(false)}
                 aria-label="Expand sidebar"
                 title="Expand sidebar"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:scale-[0.95] transition-[background-color,transform]"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-white active:scale-[0.95] transition-[background-color,transform]"
               >
                 <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -248,8 +248,8 @@ export default function MerchantDashboardClient() {
                     sidebarCollapsed ? 'justify-center px-0' : 'justify-between px-3'
                   } ${
                     active
-                      ? 'bg-indigo-50 text-indigo-700 font-semibold shadow-xs ring-1 ring-indigo-100'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      ? 'bg-indigo-500/15 text-indigo-200 font-semibold ring-1 ring-indigo-500/30'
+                      : 'text-zinc-400 hover:bg-white/[0.04] hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
@@ -257,7 +257,7 @@ export default function MerchantDashboardClient() {
                     {!sidebarCollapsed ? <span className="truncate">{item.label}</span> : null}
                   </span>
                   {!sidebarCollapsed && showBadge ? (
-                    <span className="rounded-md bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700 tabular-nums">
+                    <span className="rounded-full bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-300 ring-1 ring-rose-500/30 tabular-nums">
                       {failedWebhookCount}
                     </span>
                   ) : null}
@@ -266,10 +266,10 @@ export default function MerchantDashboardClient() {
             })}
           </nav>
 
-          <div className="border-t border-slate-200 p-2.5 space-y-1">
+          <div className="border-t border-white/10 p-2.5 space-y-1">
             {authUser ? (
               <div
-                className={`flex items-center rounded-xl bg-slate-50 px-2.5 py-2 ${
+                className={`flex items-center rounded-xl border border-white/[0.06] bg-white/[0.03] px-2.5 py-2 ${
                   sidebarCollapsed ? 'justify-center' : 'justify-between gap-2'
                 }`}
               >
@@ -281,16 +281,16 @@ export default function MerchantDashboardClient() {
                         src={authUser.avatar_url}
                         alt={authUser.name}
                         referrerPolicy="no-referrer"
-                        className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-slate-200"
+                        className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-white/15"
                       />
                     ) : (
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[11px] font-bold text-indigo-700">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-500/20 text-[11px] font-bold text-indigo-200 ring-1 ring-indigo-500/30">
                         {authUser.name.slice(0, 2).toUpperCase()}
                       </span>
                     )}
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-slate-900">{authUser.name}</p>
-                      <p className="truncate text-[10px] text-slate-500">{authUser.email}</p>
+                      <p className="truncate text-xs font-semibold text-white">{authUser.name}</p>
+                      <p className="truncate text-[10px] text-zinc-400">{authUser.email}</p>
                     </div>
                   </div>
                 ) : null}
@@ -300,7 +300,7 @@ export default function MerchantDashboardClient() {
                   disabled={signingOut}
                   title="Sign Out"
                   aria-label="Sign Out"
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-white hover:text-rose-700 transition-colors"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-rose-400 transition-colors"
                 >
                   <LogOut className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -309,7 +309,7 @@ export default function MerchantDashboardClient() {
               <Link
                 href="/login"
                 title="Sign In"
-                className={`flex min-h-[40px] items-center rounded-xl text-xs font-semibold text-indigo-700 hover:bg-indigo-50 transition-colors ${
+                className={`flex min-h-[40px] items-center rounded-xl text-xs font-semibold text-indigo-300 hover:bg-indigo-500/10 transition-colors ${
                   sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-3'
                 }`}
               >
@@ -320,7 +320,7 @@ export default function MerchantDashboardClient() {
             <Link
               href="/pay/inv_demo_bkash_01"
               title="Hosted Checkout Demo"
-              className={`flex min-h-[40px] items-center rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors ${
+              className={`flex min-h-[40px] items-center rounded-xl text-xs font-medium text-zinc-400 hover:bg-white/[0.04] hover:text-white transition-colors ${
                 sidebarCollapsed ? 'justify-center px-0' : 'justify-between px-3'
               }`}
             >
@@ -330,7 +330,7 @@ export default function MerchantDashboardClient() {
             <Link
               href="/admin"
               title="Admin Workspace"
-              className={`flex min-h-[40px] items-center rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors ${
+              className={`flex min-h-[40px] items-center rounded-xl text-xs font-medium text-zinc-400 hover:bg-white/[0.04] hover:text-white transition-colors ${
                 sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-3'
               }`}
             >
@@ -350,16 +350,16 @@ export default function MerchantDashboardClient() {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.16 }}
                 onClick={() => setMobileDrawerOpen(false)}
-                className="fixed inset-0 bg-slate-950/40 backdrop-blur-[2px]"
+                className="fixed inset-0 bg-black/70 backdrop-blur-sm"
               />
               <motion.aside
                 initial={prefersReduced ? { opacity: 0 } : { x: '-100%' }}
                 animate={prefersReduced ? { opacity: 1 } : { x: 0 }}
                 exit={prefersReduced ? { opacity: 0 } : { x: '-100%' }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className="fixed inset-y-0 left-0 flex w-[272px] max-w-[82vw] flex-col bg-white shadow-2xl"
+                className="fixed inset-y-0 left-0 flex w-[272px] max-w-[82vw] flex-col border-r border-white/10 bg-[#0f111a] shadow-2xl"
               >
-                <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
+                <div className="flex h-14 items-center justify-between border-b border-white/10 px-4">
                   <Link href="/" className="flex items-center gap-2.5 min-w-0">
                     <BrandMark size="md" showText />
                   </Link>
@@ -367,7 +367,7 @@ export default function MerchantDashboardClient() {
                     type="button"
                     onClick={() => setMobileDrawerOpen(false)}
                     aria-label="Close navigation drawer"
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-white"
                   >
                     <X className="h-5 w-5" aria-hidden="true" />
                   </button>
@@ -385,8 +385,8 @@ export default function MerchantDashboardClient() {
                         onClick={() => handleSelectTab(item.id)}
                         className={`flex w-full min-h-[44px] items-center justify-between rounded-xl px-3.5 text-sm font-medium transition-colors active:scale-[0.98] ${
                           active
-                            ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                            : 'text-slate-700 hover:bg-slate-50'
+                            ? 'bg-indigo-500/15 text-indigo-200 font-semibold ring-1 ring-indigo-500/30'
+                            : 'text-zinc-300 hover:bg-white/[0.05] hover:text-white'
                         }`}
                       >
                         <span className="flex items-center gap-3">
@@ -394,7 +394,7 @@ export default function MerchantDashboardClient() {
                           <span>{item.label}</span>
                         </span>
                         {showBadge ? (
-                          <span className="rounded-md bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700 tabular-nums">
+                          <span className="rounded-full bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-300 tabular-nums">
                             {failedWebhookCount}
                           </span>
                         ) : null}
@@ -403,12 +403,12 @@ export default function MerchantDashboardClient() {
                   })}
                 </nav>
 
-                <div className="border-t border-slate-200 p-3 space-y-1">
+                <div className="border-t border-white/10 p-3 space-y-1">
                   {authUser ? (
-                    <div className="mb-1 flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
+                    <div className="mb-1 flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-white/[0.03] px-3 py-2">
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-slate-900">{authUser.name}</p>
-                        <p className="truncate text-[11px] text-slate-500">{authUser.email}</p>
+                        <p className="truncate text-xs font-semibold text-white">{authUser.name}</p>
+                        <p className="truncate text-[11px] text-zinc-400">{authUser.email}</p>
                       </div>
                       <button
                         type="button"
@@ -417,7 +417,7 @@ export default function MerchantDashboardClient() {
                           handleSignOut();
                         }}
                         disabled={signingOut}
-                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:text-rose-700"
+                        className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-[11px] font-semibold text-zinc-200 hover:text-rose-400"
                       >
                         <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>Sign Out</span>
@@ -427,7 +427,7 @@ export default function MerchantDashboardClient() {
                     <Link
                       href="/login"
                       onClick={() => setMobileDrawerOpen(false)}
-                      className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+                      className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 text-xs font-semibold text-indigo-300 hover:bg-indigo-500/10"
                     >
                       <LogIn className="h-4 w-4" aria-hidden="true" />
                       <span>Sign In / Google</span>
@@ -436,17 +436,17 @@ export default function MerchantDashboardClient() {
                   <Link
                     href="/pay/inv_demo_bkash_01"
                     onClick={() => setMobileDrawerOpen(false)}
-                    className="flex min-h-[44px] items-center justify-between rounded-xl px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="flex min-h-[44px] items-center justify-between rounded-xl px-3.5 text-xs font-semibold text-zinc-300 hover:bg-white/[0.05]"
                   >
                     <span>Hosted Checkout Demo</span>
-                    <ExternalLink className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                    <ExternalLink className="h-4 w-4 text-zinc-500" aria-hidden="true" />
                   </Link>
                   <Link
                     href="/admin"
                     onClick={() => setMobileDrawerOpen(false)}
-                    className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 text-xs font-semibold text-zinc-300 hover:bg-white/[0.05]"
                   >
-                    <Shield className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+                    <Shield className="h-4 w-4 text-indigo-400" aria-hidden="true" />
                     <span>Admin Control Workspace</span>
                   </Link>
                 </div>
@@ -461,8 +461,8 @@ export default function MerchantDashboardClient() {
           <header
             className={`sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b px-3.5 transition-[background-color,box-shadow,border-color] duration-200 sm:px-6 ${
               scrolled
-                ? 'border-slate-200/90 bg-white/92 backdrop-blur-lg shadow-[0_2px_14px_-6px_rgba(15,23,42,0.10)]'
-                : 'border-slate-200/80 bg-white/95 backdrop-blur-sm'
+                ? 'border-white/10 bg-[#09090b]/92 backdrop-blur-xl shadow-[0_8px_28px_-16px_rgba(0,0,0,0.85)]'
+                : 'border-white/[0.08] bg-[#09090b]/85 backdrop-blur-md'
             }`}
           >
             <div className="flex min-w-0 items-center gap-2 text-sm">
@@ -470,13 +470,13 @@ export default function MerchantDashboardClient() {
                 type="button"
                 onClick={() => setMobileDrawerOpen(true)}
                 aria-label="Open navigation menu"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 md:hidden shrink-0"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-zinc-300 hover:bg-white/[0.06] md:hidden shrink-0"
               >
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
-              <span className="hidden text-slate-500 lg:inline">Merchant</span>
-              <span className="hidden text-slate-300 lg:inline" aria-hidden="true">/</span>
-              <h1 className="font-display font-bold text-slate-900 truncate">
+              <span className="hidden text-zinc-500 lg:inline">Merchant</span>
+              <span className="hidden text-zinc-700 lg:inline" aria-hidden="true">/</span>
+              <h1 className="font-display font-bold text-white truncate">
                 {currentNav.label}
               </h1>
             </div>
@@ -484,7 +484,7 @@ export default function MerchantDashboardClient() {
             {/* Quick Search / Filter Jump */}
             <div ref={searchBoxRef} className="relative hidden sm:block sm:w-64 lg:w-80">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500"
                 aria-hidden="true"
               />
               <input
@@ -497,14 +497,14 @@ export default function MerchantDashboardClient() {
                   setJumpOpen(true);
                 }}
                 placeholder="Quick jump: TrxID, invoice, site..."
-                className="block w-full min-h-[36px] rounded-xl border border-slate-200 bg-slate-50/90 pl-8 pr-8 text-xs text-slate-900 placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                className="block w-full min-h-[36px] rounded-xl border border-white/10 bg-white/[0.04] pl-8 pr-8 text-xs text-white placeholder:text-zinc-500 transition-colors focus:border-indigo-500 focus:bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
               />
               {quickQuery ? (
                 <button
                   type="button"
                   onClick={() => setQuickQuery('')}
                   aria-label="Clear quick search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-400 hover:bg-white/10 hover:text-white"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -517,36 +517,36 @@ export default function MerchantDashboardClient() {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.98 }}
                     transition={{ duration: 0.14 }}
-                    className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xl shadow-indigo-950/10"
+                    className="absolute left-0 right-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-white/10 bg-[#0f111a] shadow-2xl shadow-black/80"
                   >
                     {totalQuickMatches === 0 ? (
                       <div className="p-5 text-center">
-                        <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-500">
+                        <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-white/[0.06] text-zinc-400">
                           <SearchX className="h-5 w-5" aria-hidden="true" />
                         </div>
-                        <p className="mt-2 text-xs font-semibold text-slate-800">
+                        <p className="mt-2 text-xs font-semibold text-zinc-200">
                           No matches for &ldquo;{quickQuery}&rdquo;
                         </p>
-                        <p className="mt-0.5 text-[11px] text-slate-500">
+                        <p className="mt-0.5 text-[11px] text-zinc-500">
                           Search a TrxID, Track ID, customer, or connected site.
                         </p>
                       </div>
                     ) : (
-                      <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto p-1.5 text-xs">
+                      <div className="max-h-80 divide-y divide-white/[0.06] overflow-y-auto p-1.5 text-xs">
                         {quickResults.sms.length > 0 ? (
                           <div className="py-1">
-                            <p className="px-2.5 py-1 text-[10px] font-semibold text-slate-400">SMS Logs</p>
+                            <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">SMS Logs</p>
                             {quickResults.sms.map((row) => (
                               <button
                                 key={row.id}
                                 type="button"
                                 onClick={() => handleJumpTo('sms', row.trx_id)}
-                                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-indigo-50/70 transition-colors"
+                                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-indigo-500/15 transition-colors"
                               >
-                                <span className="truncate font-mono font-semibold text-slate-900">
+                                <span className="truncate font-mono font-semibold text-white">
                                   <HighlightText text={row.trx_id} query={quickQuery} />
                                 </span>
-                                <span className="font-mono text-[11px] font-semibold text-emerald-700 shrink-0 tabular-nums">
+                                <span className="font-mono text-[11px] font-semibold text-emerald-400 shrink-0 tabular-nums">
                                   {formatBdt(row.amount_bdt)}
                                 </span>
                               </button>
@@ -556,23 +556,23 @@ export default function MerchantDashboardClient() {
 
                         {quickResults.invoices.length > 0 ? (
                           <div className="py-1">
-                            <p className="px-2.5 py-1 text-[10px] font-semibold text-slate-400">Invoices</p>
+                            <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Invoices</p>
                             {quickResults.invoices.map((inv) => (
                               <button
                                 key={inv.id}
                                 type="button"
                                 onClick={() => handleJumpTo('invoices', inv.track_id)}
-                                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-indigo-50/70 transition-colors"
+                                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-indigo-500/15 transition-colors"
                               >
                                 <div className="min-w-0">
-                                  <p className="truncate font-mono font-semibold text-slate-900">
+                                  <p className="truncate font-mono font-semibold text-white">
                                     <HighlightText text={inv.track_id} query={quickQuery} />
                                   </p>
-                                  <p className="truncate text-[11px] text-slate-500">
+                                  <p className="truncate text-[11px] text-zinc-400">
                                     <HighlightText text={`${inv.source_site} · ${inv.customer_name}`} query={quickQuery} />
                                   </p>
                                 </div>
-                                <span className="font-mono text-[11px] font-semibold text-slate-700 shrink-0 tabular-nums">
+                                <span className="font-mono text-[11px] font-semibold text-zinc-200 shrink-0 tabular-nums">
                                   {formatBdt(inv.amount_bdt)}
                                 </span>
                               </button>
@@ -582,18 +582,18 @@ export default function MerchantDashboardClient() {
 
                         {quickResults.sites.length > 0 ? (
                           <div className="py-1">
-                            <p className="px-2.5 py-1 text-[10px] font-semibold text-slate-400">Connected Websites</p>
+                            <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Connected Websites</p>
                             {quickResults.sites.map((s) => (
                               <button
                                 key={s.site_name}
                                 type="button"
                                 onClick={() => handleJumpTo('api', s.site_name)}
-                                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-indigo-50/70 transition-colors"
+                                className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left hover:bg-indigo-500/15 transition-colors"
                               >
-                                <span className="truncate font-semibold text-slate-900">
+                                <span className="truncate font-semibold text-white">
                                   <HighlightText text={s.site_name} query={quickQuery} />
                                 </span>
-                                <span className="font-mono text-[11px] text-indigo-700 shrink-0 tabular-nums">
+                                <span className="font-mono text-[11px] text-indigo-300 shrink-0 tabular-nums">
                                   {formatBdt(s.daily_verified_bdt)}
                                 </span>
                               </button>
@@ -613,7 +613,7 @@ export default function MerchantDashboardClient() {
                 onClick={() => loadOverview(true)}
                 disabled={refreshing}
                 aria-label="Refresh dashboard data"
-                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 active:scale-[0.97] transition-[background-color,transform] whitespace-nowrap"
+                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-zinc-200 hover:bg-white/[0.08] active:scale-[0.97] transition-[background-color,transform] whitespace-nowrap"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
                 <span className="hidden sm:inline">Refresh</span>
@@ -621,7 +621,7 @@ export default function MerchantDashboardClient() {
               <button
                 type="button"
                 onClick={() => handleSelectTab('invoices')}
-                className="inline-flex min-h-[38px] items-center justify-center rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 text-xs font-semibold text-white shadow-sm shadow-indigo-600/20 hover:brightness-105 active:scale-[0.98] transition-[transform,filter] whitespace-nowrap"
+                className="inline-flex min-h-[38px] items-center justify-center rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-3.5 text-xs font-semibold text-white shadow-lg shadow-indigo-500/20 hover:brightness-110 active:scale-[0.98] transition-[transform,filter] whitespace-nowrap"
               >
                 New Invoice
               </button>
@@ -634,18 +634,18 @@ export default function MerchantDashboardClient() {
                 <div className="space-y-4">
                   <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                     {[1, 2, 3, 4].map((i) => (
-                      <div key={i} className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+                      <div key={i} className="h-24 animate-pulse rounded-2xl border border-white/10 bg-white/[0.06]" />
                     ))}
                   </div>
-                  <div className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+                  <div className="h-64 animate-pulse rounded-2xl border border-white/10 bg-white/[0.06]" />
                 </div>
               ) : error || !data ? (
-                <div className="rounded-2xl border border-rose-200 bg-white p-6 shadow-sm">
-                  <p className="text-sm font-semibold text-rose-700">{error || 'Unable to load dashboard.'}</p>
+                <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6">
+                  <p className="text-sm font-semibold text-rose-300">{error || 'Unable to load dashboard.'}</p>
                   <button
                     type="button"
                     onClick={() => loadOverview(true)}
-                    className="mt-3 inline-flex min-h-[40px] items-center rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white hover:bg-indigo-700 active:scale-[0.98]"
+                    className="mt-3 inline-flex min-h-[40px] items-center rounded-xl bg-indigo-500 px-4 text-xs font-semibold text-white hover:bg-indigo-600 active:scale-[0.98]"
                   >
                     Retry
                   </button>
@@ -656,30 +656,30 @@ export default function MerchantDashboardClient() {
                     <>
                       <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                         <div>
-                          <p className="text-xs text-slate-500">
+                          <p className="text-xs text-zinc-400">
                             {data.merchant.business_name} · {data.merchant.email}
                           </p>
-                          <h2 className="mt-0.5 font-display text-xl font-bold text-slate-900">
+                          <h2 className="mt-0.5 font-display text-xl font-bold text-white">
                             Multi-Site Payment Overview
                           </h2>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 font-mono">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400 font-mono">
                           <span>bKash {data.merchant.bkash_number || '—'}</span>
-                          <span aria-hidden="true" className="text-slate-300">·</span>
+                          <span aria-hidden="true" className="text-zinc-700">·</span>
                           <span>Nagad {data.merchant.nagad_number || '—'}</span>
                         </div>
                       </div>
 
                       {failedWebhookCount > 0 ? (
                         <ScrollReveal>
-                          <div className="flex flex-col gap-3 rounded-2xl border border-rose-200/90 bg-rose-50/80 px-4 py-3.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-                            <div className="flex items-start gap-2.5 text-xs text-rose-900">
-                              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+                          <div className="flex flex-col gap-3 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex items-start gap-2.5 text-xs text-rose-200">
+                              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
                               <div>
                                 <p className="font-semibold">
                                   {failedWebhookCount} webhook {failedWebhookCount === 1 ? 'delivery' : 'deliveries'} failed while a connected site was offline
                                 </p>
-                                <p className="mt-0.5 text-rose-700">
+                                <p className="mt-0.5 text-rose-300/80">
                                   Use 1-click Resend Webhook to replay signed payment callbacks immediately.
                                 </p>
                               </div>
@@ -687,7 +687,7 @@ export default function MerchantDashboardClient() {
                             <button
                               type="button"
                               onClick={() => handleSelectTab('api')}
-                              className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-rose-700 px-3.5 text-xs font-semibold text-white hover:bg-rose-800 active:scale-[0.98] transition-[background-color,transform] whitespace-nowrap shrink-0 self-start sm:self-auto"
+                              className="inline-flex min-h-[36px] items-center justify-center rounded-xl bg-rose-600 px-3.5 text-xs font-semibold text-white hover:bg-rose-500 active:scale-[0.98] transition-[background-color,transform] whitespace-nowrap shrink-0 self-start sm:self-auto"
                             >
                               Retry Failed Webhooks
                             </button>
@@ -698,74 +698,74 @@ export default function MerchantDashboardClient() {
                       {/* 4 Upgraded KPI Summary Cards with Animated Counters */}
                       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                         <ScrollReveal delayMs={0}>
-                          <div className="h-full rounded-2xl border border-slate-200/80 bg-white p-4 ring-1 ring-inset ring-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_22px_-14px_rgba(79,70,229,0.12)] sm:p-5">
+                          <div className="h-full rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-sm transition-colors hover:border-indigo-500/40 sm:p-5">
                             <div className="flex items-center justify-between gap-2">
-                              <p className="text-xs font-medium text-slate-500 truncate">Daily Verified Volume</p>
-                              <span className="inline-flex items-center rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70 shrink-0">
+                              <p className="text-xs font-medium text-zinc-400 truncate">Daily Verified Volume</p>
+                              <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-500/30 shrink-0">
                                 Verified
                               </span>
                             </div>
-                            <p className="mt-2 font-mono text-2xl font-bold text-slate-900">
+                            <p className="mt-2 font-mono text-2xl font-bold text-white">
                               <AnimatedCounter value={data.stats.daily_verified_bdt} format="bdt" />
                             </p>
-                            <p className="mt-1 text-xs font-medium text-emerald-700 tabular-nums">
+                            <p className="mt-1 text-xs font-medium text-emerald-400 tabular-nums">
                               {formatBdt(data.stats.monthly_verified_bdt)} this month
                             </p>
                           </div>
                         </ScrollReveal>
 
                         <ScrollReveal delayMs={50}>
-                          <div className="h-full rounded-2xl border border-slate-200/80 bg-white p-4 ring-1 ring-inset ring-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_22px_-14px_rgba(79,70,229,0.12)] sm:p-5">
+                          <div className="h-full rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-sm transition-colors hover:border-indigo-500/40 sm:p-5">
                             <div className="flex items-center justify-between gap-2">
-                              <p className="text-xs font-medium text-slate-500 truncate">Unmatched Queue</p>
-                              <span className="inline-flex items-center rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-amber-200/70 shrink-0">
+                              <p className="text-xs font-medium text-zinc-400 truncate">Unmatched Queue</p>
+                              <span className="inline-flex items-center rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300 ring-1 ring-amber-500/30 shrink-0">
                                 Instant
                               </span>
                             </div>
-                            <p className="mt-2 font-mono text-2xl font-bold text-slate-900">
+                            <p className="mt-2 font-mono text-2xl font-bold text-white">
                               <AnimatedCounter value={data.stats.unmatched_count} />
                             </p>
-                            <p className="mt-1 text-xs font-medium text-amber-700 tabular-nums">
+                            <p className="mt-1 text-xs font-medium text-amber-300 tabular-nums">
                               {data.stats.pending_invoices} pending invoices
                             </p>
                           </div>
                         </ScrollReveal>
 
                         <ScrollReveal delayMs={100}>
-                          <div className="h-full rounded-2xl border border-slate-200/80 bg-white p-4 ring-1 ring-inset ring-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_22px_-14px_rgba(79,70,229,0.12)] sm:p-5">
+                          <div className="h-full rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-sm transition-colors hover:border-indigo-500/40 sm:p-5">
                             <div className="flex items-center justify-between gap-2">
-                              <p className="text-xs font-medium text-slate-500 truncate">Connected Sites</p>
-                              <span className="inline-flex items-center rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-indigo-200/70 shrink-0">
+                              <p className="text-xs font-medium text-zinc-400 truncate">Connected Sites</p>
+                              <span className="inline-flex items-center rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold text-indigo-300 ring-1 ring-indigo-500/30 shrink-0">
                                 Active
                               </span>
                             </div>
-                            <p className="mt-2 font-mono text-2xl font-bold text-indigo-700">
+                            <p className="mt-2 font-mono text-2xl font-bold text-indigo-300">
                               <AnimatedCounter value={data.api_keys.filter((k) => k.status === 'active').length} />
                             </p>
-                            <p className="mt-1 text-xs text-slate-600 tabular-nums">
+                            <p className="mt-1 text-xs text-zinc-400 tabular-nums">
                               <AnimatedCounter value={data.stats.api_requests_today} /> API calls today
                             </p>
                           </div>
                         </ScrollReveal>
 
                         <ScrollReveal delayMs={150}>
-                          <div className="h-full rounded-2xl border border-slate-200/80 bg-white p-4 ring-1 ring-inset ring-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_22px_-14px_rgba(79,70,229,0.12)] sm:p-5">
+                          <div className="h-full rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-sm transition-colors hover:border-indigo-500/40 sm:p-5">
                             <div className="flex items-center justify-between gap-2">
-                              <p className="text-xs font-medium text-slate-500 truncate">Shared Bridge</p>
-                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70 shrink-0">
+                              <p className="text-xs font-medium text-zinc-400 truncate">Shared Bridge</p>
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-500/30 shrink-0">
                                 {data.stats.online_devices > 0 ? (
                                   <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
-                                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
-                                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
                                   </span>
                                 ) : null}
                                 <span>Live</span>
                               </span>
                             </div>
-                            <p className="mt-2 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                            <p className="mt-2 font-mono text-2xl font-bold text-white tabular-nums">
                               {data.stats.online_devices}/{data.stats.total_devices}
                             </p>
-                            <p className="mt-1 text-xs font-medium text-emerald-700">
+                            <p className="mt-1 text-xs font-medium text-emerald-400">
                               1 phone · zero duplicates
                             </p>
                           </div>
@@ -774,29 +774,29 @@ export default function MerchantDashboardClient() {
 
                       {/* Multi-Site Revenue Breakdown */}
                       <ScrollReveal delayMs={40}>
-                        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 ring-1 ring-inset ring-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_10px_28px_-14px_rgba(79,70,229,0.12)]">
+                        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-sm">
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div>
                               <div className="flex items-center gap-2">
-                                <TrendingUp className="h-4 w-4 text-indigo-600 shrink-0" aria-hidden="true" />
-                                <h3 className="font-display text-sm font-bold text-slate-900">
+                                <TrendingUp className="h-4 w-4 text-indigo-400 shrink-0" aria-hidden="true" />
+                                <h3 className="font-display text-sm font-bold text-white">
                                   Multi-Site Revenue Breakdown
                                 </h3>
                               </div>
-                              <p className="mt-0.5 text-xs text-slate-500">
+                              <p className="mt-0.5 text-xs text-zinc-400">
                                 Verified revenue per connected website sharing one Android SMS Forwarder ({data.devices[0]?.device_name ?? 'Primary SIM'}).
                               </p>
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2">
-                              <div className="inline-flex items-center rounded-xl bg-slate-100 p-1">
+                              <div className="inline-flex items-center rounded-xl border border-white/10 bg-black/40 p-1">
                                 <button
                                   type="button"
                                   onClick={() => setRevenuePeriod('daily')}
                                   className={`min-h-[32px] rounded-lg px-3 text-xs font-semibold transition-colors active:scale-[0.98] whitespace-nowrap ${
                                     revenuePeriod === 'daily'
-                                      ? 'bg-white text-indigo-700 shadow-sm'
-                                      : 'text-slate-600 hover:text-slate-900'
+                                      ? 'bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-400/30'
+                                      : 'text-zinc-400 hover:text-white'
                                   }`}
                                 >
                                   Daily
@@ -806,8 +806,8 @@ export default function MerchantDashboardClient() {
                                   onClick={() => setRevenuePeriod('monthly')}
                                   className={`min-h-[32px] rounded-lg px-3 text-xs font-semibold transition-colors active:scale-[0.98] whitespace-nowrap ${
                                     revenuePeriod === 'monthly'
-                                      ? 'bg-white text-indigo-700 shadow-sm'
-                                      : 'text-slate-600 hover:text-slate-900'
+                                      ? 'bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-400/30'
+                                      : 'text-zinc-400 hover:text-white'
                                   }`}
                                 >
                                   Monthly
@@ -817,7 +817,7 @@ export default function MerchantDashboardClient() {
                               <button
                                 type="button"
                                 onClick={() => handleSelectTab('api')}
-                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 active:scale-[0.98] transition-[background-color,transform] whitespace-nowrap"
+                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/15 px-3 text-xs font-semibold text-indigo-200 hover:bg-indigo-500/25 active:scale-[0.98] transition-[background-color,transform] whitespace-nowrap"
                               >
                                 <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>Manage Site Keys</span>
@@ -857,7 +857,7 @@ export default function MerchantDashboardClient() {
 
                                   return (
                                     <ScrollReveal key={site.site_name} delayMs={idx * 45} className="h-full">
-                                      <div className="flex h-full flex-col justify-between rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 ring-1 ring-inset ring-white/80 transition-[transform,box-shadow,border-color,background-color] duration-200 hover:-translate-y-0.5 hover:border-indigo-200 hover:bg-white hover:shadow-[0_8px_20px_-12px_rgba(79,70,229,0.2)]">
+                                      <div className="flex h-full flex-col justify-between rounded-2xl border border-white/10 bg-[#0f111a]/80 p-4 transition-[transform,border-color,background-color] duration-200 hover:-translate-y-0.5 hover:border-indigo-500/40 hover:bg-white/[0.05]">
                                         <div>
                                           <div className="flex items-center justify-between gap-2">
                                             <div className="flex min-w-0 items-center gap-2">
@@ -867,18 +867,18 @@ export default function MerchantDashboardClient() {
                                               >
                                                 <Globe className="h-3.5 w-3.5" />
                                               </span>
-                                              <span className="truncate text-sm font-bold text-slate-900">
+                                              <span className="truncate text-sm font-bold text-white">
                                                 {site.site_name}
                                               </span>
                                             </div>
                                             {isTopSite ? (
-                                              <span className="inline-flex items-center rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-indigo-200/70 shrink-0">
+                                              <span className="inline-flex items-center rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold text-indigo-300 ring-1 ring-indigo-500/30 shrink-0">
                                                 Popular
                                               </span>
                                             ) : (
                                               <span
                                                 className={`text-[11px] font-semibold shrink-0 ${
-                                                  site.status === 'active' ? 'text-emerald-700' : 'text-slate-400'
+                                                  site.status === 'active' ? 'text-emerald-400' : 'text-zinc-500'
                                                 }`}
                                               >
                                                 {site.status === 'active' ? 'Live' : 'Paused'}
@@ -886,23 +886,23 @@ export default function MerchantDashboardClient() {
                                             )}
                                           </div>
 
-                                          <p className="mt-3 font-mono text-xl font-bold text-slate-900">
+                                          <p className="mt-3 font-mono text-xl font-bold text-white">
                                             <AnimatedCounter value={amount} format="bdt" durationMs={460} />
                                           </p>
-                                          <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                                          <p className="mt-0.5 text-[11px] text-zinc-400 tabular-nums">
                                             {orders} verified {orders === 1 ? 'order' : 'orders'} ·{' '}
                                             {revenuePeriod === 'daily' ? 'Today' : 'Last 30 days'}
                                           </p>
                                         </div>
 
-                                        <div className="mt-3 pt-2.5 border-t border-slate-200/70">
-                                          <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 tabular-nums">
+                                        <div className="mt-3 pt-2.5 border-t border-white/10">
+                                          <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400 tabular-nums">
                                             <span>{site.key_prefix}••••</span>
                                             <span>
                                               {periodTotal > 0 ? `${Math.round((amount / periodTotal) * 100)}% share` : '0%'}
                                             </span>
                                           </div>
-                                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
                                             <div
                                               className={`h-full rounded-full ${accent.bar} transition-[width] duration-300`}
                                               style={{ width: `${sharePct}%` }}
@@ -922,62 +922,62 @@ export default function MerchantDashboardClient() {
                       {/* Overview Split: Latest SMS Feed + Active Hosted Checkout Links */}
                       <div className="grid gap-6 lg:grid-cols-12">
                         <ScrollReveal delayMs={40} className="lg:col-span-7">
-                          <section className="h-full overflow-hidden rounded-2xl border border-slate-200/80 bg-white ring-1 ring-inset ring-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-14px_rgba(79,70,229,0.12)]">
-                            <div className="flex items-center justify-between border-b border-slate-200/80 px-5 py-4">
+                          <section className="h-full overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] backdrop-blur-sm">
+                            <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
                               <div>
                                 <div className="flex items-center gap-2">
-                                  <h3 className="font-display text-sm font-bold text-slate-900">
+                                  <h3 className="font-display text-sm font-bold text-white">
                                     Latest Incoming SMS
                                   </h3>
-                                  <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-500/30">
                                     <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
-                                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
-                                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-600" />
+                                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
                                     </span>
                                     <span>Live</span>
                                   </span>
                                 </div>
-                                <p className="mt-0.5 text-xs text-slate-500">Real-time feed from your shared Android SIM</p>
+                                <p className="mt-0.5 text-xs text-zinc-400">Real-time feed from your shared Android SIM</p>
                               </div>
                               <button
                                 type="button"
                                 onClick={() => handleSelectTab('sms')}
-                                className="text-xs font-semibold text-indigo-700 hover:underline whitespace-nowrap"
+                                className="text-xs font-semibold text-indigo-300 hover:text-indigo-200 hover:underline whitespace-nowrap"
                               >
                                 View all
                               </button>
                             </div>
 
-                            <div className="divide-y divide-slate-100">
+                            <div className="divide-y divide-white/[0.06]">
                               {data.sms_logs.slice(0, 5).map((row) => (
                                 <div
                                   key={row.id}
-                                  className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-indigo-50/25"
+                                  className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-white/[0.03]"
                                 >
                                   <div className="min-w-0">
                                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                                      <span className="font-mono font-bold text-slate-900">{row.trx_id}</span>
-                                      <span aria-hidden="true" className="text-slate-300">·</span>
+                                      <span className="font-mono font-bold text-white">{row.trx_id}</span>
+                                      <span aria-hidden="true" className="text-zinc-700">·</span>
                                       <span className={`font-semibold ${PROVIDER_META[row.provider].accentText}`}>
                                         {PROVIDER_META[row.provider].shortLabel}
                                       </span>
-                                      <span aria-hidden="true" className="text-slate-300">·</span>
+                                      <span aria-hidden="true" className="text-zinc-700">·</span>
                                       <span
                                         className={`font-semibold ${
                                           row.status === 'matched' || row.status === 'manual'
-                                            ? 'text-emerald-700'
-                                            : 'text-amber-700'
+                                            ? 'text-emerald-400'
+                                            : 'text-amber-300'
                                         }`}
                                       >
                                         {row.status === 'unused' ? 'Unmatched' : 'Verified'}
                                       </span>
                                     </div>
-                                    <p className="mt-0.5 font-mono text-[11px] text-slate-500 truncate">
+                                    <p className="mt-0.5 font-mono text-[11px] text-zinc-400 truncate">
                                       From {row.sender_number} · {formatRelativeTime(row.received_at)}
                                     </p>
                                   </div>
                                   <div className="flex items-center gap-2 shrink-0">
-                                    <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                                    <span className="font-mono text-sm font-bold text-white tabular-nums">
                                       {formatBdt(row.amount_bdt)}
                                     </span>
                                     <CopyButton
@@ -994,54 +994,54 @@ export default function MerchantDashboardClient() {
                         </ScrollReveal>
 
                         <ScrollReveal delayMs={90} className="lg:col-span-5">
-                          <section className="h-full overflow-hidden rounded-2xl border border-slate-200/80 bg-white ring-1 ring-inset ring-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-14px_rgba(79,70,229,0.12)]">
-                            <div className="flex items-center justify-between border-b border-slate-200/80 px-5 py-4">
+                          <section className="h-full overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] backdrop-blur-sm">
+                            <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
                               <div>
-                                <h3 className="font-display text-sm font-bold text-slate-900">
+                                <h3 className="font-display text-sm font-bold text-white">
                                   Hosted Checkout Links
                                 </h3>
-                                <p className="mt-0.5 text-xs text-slate-500">Test mobile TrxID auto-verify</p>
+                                <p className="mt-0.5 text-xs text-zinc-400">Test mobile TrxID auto-verify</p>
                               </div>
                               <button
                                 type="button"
                                 onClick={() => handleSelectTab('invoices')}
-                                className="text-xs font-semibold text-indigo-700 hover:underline whitespace-nowrap"
+                                className="text-xs font-semibold text-indigo-300 hover:text-indigo-200 hover:underline whitespace-nowrap"
                               >
                                 Create new
                               </button>
                             </div>
 
-                            <div className="divide-y divide-slate-100">
+                            <div className="divide-y divide-white/[0.06]">
                               {data.invoices.slice(0, 5).map((inv) => (
                                 <div
                                   key={inv.id}
-                                  className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-indigo-50/25"
+                                  className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-white/[0.03]"
                                 >
                                   <div className="min-w-0">
                                     <div className="flex items-center gap-2 text-xs">
-                                      <span className="font-mono font-bold text-slate-900 truncate">
+                                      <span className="font-mono font-bold text-white truncate">
                                         {inv.track_id}
                                       </span>
-                                      <span aria-hidden="true" className="text-slate-300">·</span>
+                                      <span aria-hidden="true" className="text-zinc-700">·</span>
                                       <span
                                         className={`font-semibold ${
-                                          inv.status === 'verified' ? 'text-emerald-700' : 'text-amber-700'
+                                          inv.status === 'verified' ? 'text-emerald-400' : 'text-amber-300'
                                         }`}
                                       >
                                         {inv.status === 'verified' ? 'Verified' : 'Pending'}
                                       </span>
                                     </div>
-                                    <p className="mt-0.5 text-[11px] text-slate-500 truncate">
-                                      <span className="font-medium text-indigo-700">{inv.source_site || 'BoostGrid'}</span> · {inv.customer_name || 'Customer'}
+                                    <p className="mt-0.5 text-[11px] text-zinc-400 truncate">
+                                      <span className="font-medium text-indigo-300">{inv.source_site || 'BoostGrid'}</span> · {inv.customer_name || 'Customer'}
                                     </p>
                                   </div>
                                   <div className="flex items-center gap-2 shrink-0">
-                                    <span className="font-mono text-xs font-bold text-slate-900 tabular-nums">
+                                    <span className="font-mono text-xs font-bold text-white tabular-nums">
                                       {formatBdt(inv.amount_bdt)}
                                     </span>
                                     <Link
                                       href={`/pay/${inv.id}`}
-                                      className="inline-flex min-h-[32px] items-center rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 text-xs font-semibold text-indigo-700 transition-[background-color,transform] duration-150 hover:bg-indigo-100 active:scale-[0.97]"
+                                      className="inline-flex min-h-[32px] items-center rounded-lg border border-indigo-500/30 bg-indigo-500/15 px-2.5 text-xs font-semibold text-indigo-200 transition-[background-color,transform] duration-150 hover:bg-indigo-500/25 active:scale-[0.97]"
                                     >
                                       Pay
                                     </Link>
@@ -1104,7 +1104,7 @@ export default function MerchantDashboardClient() {
       {/* Mobile Fixed Thumb-Zone Bottom Tab Bar */}
       <nav
         aria-label="Mobile dashboard navigation"
-        className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-[#0c0e16]/95 backdrop-blur-lg md:hidden"
       >
         <div className="grid h-14 grid-cols-5 items-center">
           {NAV_ITEMS.map((item) => {
@@ -1116,7 +1116,7 @@ export default function MerchantDashboardClient() {
                 type="button"
                 onClick={() => handleSelectTab(item.id)}
                 className={`flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors active:scale-[0.95] ${
-                  active ? 'text-indigo-700 font-semibold' : 'text-slate-500'
+                  active ? 'text-indigo-300 font-semibold' : 'text-zinc-500'
                 }`}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />

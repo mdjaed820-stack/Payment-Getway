@@ -60,12 +60,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.96 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className={`pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-full border px-4 py-2 text-xs font-semibold shadow-lg backdrop-blur-md ${
+              className={`pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-full border px-4 py-2 text-xs font-semibold shadow-2xl backdrop-blur-md ${
                 toast.variant === 'error'
-                  ? 'border-rose-200 bg-rose-950/95 text-white shadow-rose-950/20'
+                  ? 'border-rose-500/30 bg-rose-950/95 text-rose-100 shadow-black/60'
                   : toast.variant === 'info'
-                    ? 'border-indigo-200 bg-indigo-950/95 text-white shadow-indigo-950/20'
-                    : 'border-slate-700/80 bg-slate-900/95 text-white shadow-slate-950/20'
+                    ? 'border-indigo-500/30 bg-indigo-950/95 text-indigo-100 shadow-black/60'
+                    : 'border-white/10 bg-[#131520]/95 text-zinc-100 shadow-black/60'
               }`}
             >
               {toast.variant === 'error' ? (

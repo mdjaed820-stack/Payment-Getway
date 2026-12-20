@@ -52,13 +52,13 @@ export default function CopyButton({
       type="button"
       onClick={handleCopy}
       aria-label={copied ? copiedLabel : `${label} ${value}`}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg border font-semibold whitespace-nowrap shrink-0 transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-1 ${
+      className={`inline-flex items-center justify-center gap-1.5 rounded-lg border font-semibold whitespace-nowrap shrink-0 transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 focus-visible:ring-offset-[#09090b] ${
         copied
-          ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-          : 'border-slate-200/90 bg-white text-slate-700 shadow-xs hover:border-indigo-200 hover:bg-indigo-50/50 hover:text-indigo-700'
+          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+          : 'border-white/10 bg-white/[0.04] text-zinc-200 hover:border-indigo-400/40 hover:bg-indigo-500/10 hover:text-indigo-200'
       } ${sizeClass} ${className}`}
     >
-      {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+      {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
       <span>{copied ? copiedLabel : label}</span>
     </button>
   );

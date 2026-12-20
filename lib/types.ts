@@ -57,6 +57,8 @@ export interface HonoBindings {
   APP_URL?: string;
   R2_PREFIX?: string;
   R2_MEDIA_PREFIX?: string;
+  DEPLOYMENT_ID?: string;
+  MASTER_R2_BUCKET?: string;
   SETTINGS_ENCRYPTION_KEY?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;

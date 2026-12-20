@@ -617,13 +617,13 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
     lang === 'bn' ? PROVIDER_INSTRUCTIONS_BN[selectedProvider] : activeMeta.shortInstructions;
 
   return (
-    <div className="relative min-h-screen bg-slate-50 bg-[radial-gradient(ellipse_at_top,_rgba(79,70,229,0.09),_transparent_58%)] px-3.5 py-4 text-slate-900 sm:px-4 sm:py-8 print:bg-white print:p-0">
+    <div className="relative min-h-screen bg-[#09090b] bg-[radial-gradient(ellipse_at_top,_rgba(99,102,241,0.16),_transparent_58%)] px-3.5 py-4 text-zinc-100 sm:px-4 sm:py-8 print:bg-white print:p-0 print:text-slate-900">
       <div className="mx-auto max-w-[432px]">
         {/* Minimal Top Nav with Bangla/English Toggle */}
-        <div className="mb-3 flex items-center justify-between text-xs text-slate-500 print:hidden">
+        <div className="mb-3 flex items-center justify-between text-xs text-zinc-400 print:hidden">
           <Link
             href="/dashboard"
-            className="inline-flex min-h-[34px] items-center gap-1 font-medium text-slate-600 transition-all hover:text-slate-900 active:scale-[0.98]"
+            className="inline-flex min-h-[34px] items-center gap-1 font-medium text-zinc-400 transition-all hover:text-white active:scale-[0.98]"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t.dashboard}</span>
@@ -633,18 +633,18 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
             <BrandMark
               size="sm"
               showText
-              textClassName="font-display font-bold tracking-tight text-slate-900 truncate max-w-[140px]"
+              textClassName="font-display font-bold tracking-tight text-white truncate max-w-[140px]"
             />
             <div
               role="group"
               aria-label="Language switcher"
-              className="inline-flex items-center rounded-lg border border-slate-200/90 bg-white p-0.5 shadow-xs"
+              className="inline-flex items-center rounded-lg border border-white/10 bg-white/[0.04] p-0.5"
             >
               <button
                 type="button"
                 onClick={() => setLang('en')}
                 className={`inline-flex min-h-[26px] items-center gap-1 rounded-md px-2 text-[11px] font-semibold transition-all active:scale-[0.97] ${
-                  lang === 'en' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  lang === 'en' ? 'bg-indigo-500 text-white shadow-sm' : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 <Languages className="h-3 w-3" aria-hidden="true" />
@@ -654,7 +654,7 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                 type="button"
                 onClick={() => setLang('bn')}
                 className={`inline-flex min-h-[26px] items-center rounded-md px-2 text-[11px] font-semibold transition-all active:scale-[0.97] ${
-                  lang === 'bn' ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  lang === 'bn' ? 'bg-indigo-500 text-white shadow-sm' : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 বাং
@@ -665,38 +665,38 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
 
         <PageTransition>
           {loading ? (
-            <div className="space-y-3.5 rounded-2xl border border-slate-200 bg-white p-5 shadow-xl shadow-indigo-950/[0.05]">
+            <div className="space-y-3.5 rounded-2xl border border-white/10 bg-[#0f111a] p-5 shadow-2xl shadow-black/70">
               <div className="flex items-center justify-between">
-                <div className="h-9 w-36 animate-pulse rounded-lg bg-slate-100" />
-                <div className="h-9 w-28 animate-pulse rounded-lg bg-slate-100" />
+                <div className="h-9 w-36 animate-pulse rounded-lg bg-white/[0.06]" />
+                <div className="h-9 w-28 animate-pulse rounded-lg bg-white/[0.06]" />
               </div>
               <div className="grid grid-cols-3 gap-2">
                 {[1, 2, 3].map((i) => (
-                  <div key={i} className="h-10 animate-pulse rounded-full bg-slate-100" />
+                  <div key={i} className="h-10 animate-pulse rounded-full bg-white/[0.06]" />
                 ))}
               </div>
-              <div className="h-28 animate-pulse rounded-xl bg-slate-100" />
-              <div className="h-12 animate-pulse rounded-xl bg-slate-100" />
-              <div className="h-12 animate-pulse rounded-xl bg-slate-100" />
+              <div className="h-28 animate-pulse rounded-xl bg-white/[0.06]" />
+              <div className="h-12 animate-pulse rounded-xl bg-white/[0.06]" />
+              <div className="h-12 animate-pulse rounded-xl bg-white/[0.06]" />
             </div>
           ) : !invoice ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-xl shadow-indigo-950/[0.05]">
-              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-rose-50 text-rose-600">
+            <div className="rounded-2xl border border-white/10 bg-[#0f111a] p-6 text-center shadow-2xl shadow-black/70">
+              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-rose-500/15 text-rose-400 ring-1 ring-rose-500/30">
                 <AlertCircle className="h-6 w-6" aria-hidden="true" />
               </div>
-              <h1 className="mt-3 font-display text-lg font-bold text-slate-900">{t.notFoundTitle}</h1>
-              <p className="mt-1 text-xs text-slate-600">{error || t.notFoundDesc}</p>
+              <h1 className="mt-3 font-display text-lg font-bold text-white">{t.notFoundTitle}</h1>
+              <p className="mt-1 text-xs text-zinc-400">{error || t.notFoundDesc}</p>
               <Link
                 href="/dashboard"
-                className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700"
+                className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-indigo-500 px-5 text-sm font-semibold text-white hover:bg-indigo-600"
               >
                 {t.returnDashboard}
               </Link>
             </div>
           ) : (
-            <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white ring-1 ring-inset ring-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_16px_38px_-14px_rgba(79,70,229,0.2)] print:shadow-none print:border-slate-300">
+            <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0f111a]/95 backdrop-blur-md shadow-[0_24px_60px_-20px_rgba(0,0,0,0.95)] print:bg-white print:text-slate-900 print:shadow-none print:border-slate-300">
               {/* HEADER STRIP */}
-              <div className="border-b border-slate-200/80 bg-gradient-to-r from-slate-50 via-white to-indigo-50/40 px-4 py-3.5">
+              <div className="border-b border-white/10 bg-gradient-to-r from-white/[0.03] via-transparent to-indigo-500/10 px-4 py-3.5 print:border-slate-200 print:bg-slate-50">
                 <div className="flex items-center justify-between gap-2.5">
                   <div className="flex min-w-0 items-center gap-2.5">
                     {branding.logo_url ? (
@@ -705,21 +705,21 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                         src={branding.logo_url}
                         alt={branding.site_name}
                         referrerPolicy="no-referrer"
-                        className="h-9 w-9 shrink-0 rounded-xl bg-white object-contain p-1 ring-1 ring-slate-200/80 shadow-xs"
+                        className="h-9 w-9 shrink-0 rounded-xl bg-white/[0.06] object-contain p-1 ring-1 ring-white/10"
                       />
                     ) : (
                       <div
                         aria-hidden="true"
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 font-display text-xs font-bold text-white shadow-sm shadow-indigo-600/20"
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 font-display text-xs font-bold text-white shadow-sm shadow-indigo-500/30"
                       >
                         {getMerchantInitials(invoice.merchant_name)}
                       </div>
                     )}
                     <div className="min-w-0">
-                      <p className="truncate font-display text-sm font-bold text-slate-900 leading-tight">
+                      <p className="truncate font-display text-sm font-bold text-white leading-tight print:text-slate-900">
                         {invoice.merchant_name}
                       </p>
-                      <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500">
+                      <p className="mt-0.5 truncate font-mono text-[11px] text-zinc-400 print:text-slate-500">
                         {invoice.track_id}
                       </p>
                     </div>
@@ -728,19 +728,19 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                   {/* Side-by-side countdown pill + bold amount badge */}
                   <div className="flex items-center gap-1.5 shrink-0">
                     {invoice.status === 'pending' && !isExpired ? (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-800 tabular-nums whitespace-nowrap">
-                        <Clock className="h-3 w-3 text-amber-600" aria-hidden="true" />
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-300 tabular-nums whitespace-nowrap">
+                        <Clock className="h-3 w-3 text-amber-400" aria-hidden="true" />
                         <span>
                           {t.expires} {formatCountdown(invoice.expires_at, nowMs)}
                         </span>
                       </span>
                     ) : invoice.status === 'verified' ? (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 whitespace-nowrap">
                         <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                         <span>{t.paid}</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 whitespace-nowrap">
+                      <span className="inline-flex items-center rounded-full border border-rose-500/30 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-300 whitespace-nowrap">
                         {t.expired}
                       </span>
                     )}
@@ -748,8 +748,8 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                     <span
                       className={`inline-flex items-center rounded-xl border px-2.5 py-1 font-mono text-sm font-bold tabular-nums whitespace-nowrap sm:text-base ${
                         isBep20
-                          ? 'border-emerald-200/80 bg-emerald-50 text-emerald-900'
-                          : 'border-indigo-200/80 bg-indigo-50 text-indigo-950'
+                          ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-200'
+                          : 'border-indigo-500/30 bg-indigo-500/15 text-indigo-200'
                       }`}
                     >
                       {isBep20 && bep20Amount > 0 ? formatUsdt(bep20Amount) : formatBdt(invoice.amount_bdt)}
@@ -767,16 +767,16 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                     transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                     className="p-5 text-center"
                   >
-                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 ring-1 ring-emerald-200">
+                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30">
                       <CheckCircle2 className="h-7 w-7" aria-hidden="true" />
                     </div>
-                    <p className="mt-2.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
+                    <p className="mt-2.5 text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
                       {t.receiptLabel}
                     </p>
-                    <h1 className="mt-0.5 font-display text-lg font-bold text-slate-900">
+                    <h1 className="mt-0.5 font-display text-lg font-bold text-white print:text-slate-900">
                       {t.verifiedTitle}
                     </h1>
-                    <p className="mt-1 text-xs text-slate-600">
+                    <p className="mt-1 text-xs text-zinc-400 print:text-slate-600">
                       {isBep20
                         ? lang === 'bn'
                           ? 'BSC / BEP20 নেটওয়ার্কে আপনার USDT ট্রান্সফার যাচাই হয়েছে।'
@@ -784,34 +784,34 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                         : t.verifiedSubtitle(PROVIDER_META[invoice.provider].shortLabel)}
                     </p>
 
-                    <dl className="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50/70 text-left text-xs">
+                    <dl className="mt-4 divide-y divide-white/[0.07] rounded-xl border border-white/10 bg-white/[0.03] text-left text-xs print:divide-slate-200 print:border-slate-200 print:bg-slate-50">
                       <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                        <dt className="text-slate-500 shrink-0">{isBep20 ? 'Tx Hash' : t.trxIdLabel}</dt>
-                        <dd className="truncate font-mono font-bold text-slate-900" title={invoice.matched_trx_id ?? ''}>
+                        <dt className="text-zinc-400 shrink-0 print:text-slate-500">{isBep20 ? 'Tx Hash' : t.trxIdLabel}</dt>
+                        <dd className="truncate font-mono font-bold text-white print:text-slate-900" title={invoice.matched_trx_id ?? ''}>
                           {invoice.matched_trx_id && invoice.matched_trx_id.length > 22
                             ? `${invoice.matched_trx_id.slice(0, 10)}…${invoice.matched_trx_id.slice(-8)}`
                             : invoice.matched_trx_id}
                         </dd>
                       </div>
                       <div className="flex items-center justify-between px-3.5 py-2.5">
-                        <dt className="text-slate-500">{t.invoiceLabel}</dt>
-                        <dd className="font-mono font-semibold text-slate-800">{invoice.track_id}</dd>
+                        <dt className="text-zinc-400 print:text-slate-500">{t.invoiceLabel}</dt>
+                        <dd className="font-mono font-semibold text-zinc-200 print:text-slate-800">{invoice.track_id}</dd>
                       </div>
                       <div className="flex items-center justify-between px-3.5 py-2.5">
-                        <dt className="text-slate-500">{t.walletLabel}</dt>
-                        <dd className="font-semibold text-slate-900">
+                        <dt className="text-zinc-400 print:text-slate-500">{t.walletLabel}</dt>
+                        <dd className="font-semibold text-white print:text-slate-900">
                           {isBep20 ? 'USDT (BSC / BEP20)' : PROVIDER_META[invoice.provider].label}
                         </dd>
                       </div>
                       <div className="flex items-center justify-between px-3.5 py-2.5">
-                        <dt className="text-slate-500">{t.verifiedAmountLabel}</dt>
-                        <dd className="font-mono font-bold text-emerald-700 tabular-nums">
+                        <dt className="text-zinc-400 print:text-slate-500">{t.verifiedAmountLabel}</dt>
+                        <dd className="font-mono font-bold text-emerald-400 tabular-nums print:text-emerald-700">
                           {isBep20 && bep20Amount > 0 ? formatUsdt(bep20Amount) : formatBdt(invoice.amount_bdt)}
                         </dd>
                       </div>
                       <div className="flex items-center justify-between px-3.5 py-2.5">
-                        <dt className="text-slate-500">{t.verifiedAtLabel}</dt>
-                        <dd className="font-mono text-slate-700 tabular-nums">
+                        <dt className="text-zinc-400 print:text-slate-500">{t.verifiedAtLabel}</dt>
+                        <dd className="font-mono text-zinc-300 tabular-nums print:text-slate-700">
                           {formatReceiptDate(invoice.verified_at)}
                         </dd>
                       </div>
@@ -822,7 +822,7 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                       <button
                         type="button"
                         onClick={handleDownloadReceipt}
-                        className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 transition-all hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 active:scale-[0.98] whitespace-nowrap"
+                        className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-zinc-200 transition-all hover:border-indigo-400/40 hover:bg-indigo-500/10 hover:text-indigo-200 active:scale-[0.98] whitespace-nowrap"
                       >
                         <Download className="h-4 w-4" aria-hidden="true" />
                         <span>{t.downloadReceipt}</span>
@@ -830,7 +830,7 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                       <button
                         type="button"
                         onClick={handlePrintReceipt}
-                        className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 transition-all hover:border-indigo-300 hover:bg-indigo-50/50 hover:text-indigo-700 active:scale-[0.98] whitespace-nowrap"
+                        className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-zinc-200 transition-all hover:border-indigo-400/40 hover:bg-indigo-500/10 hover:text-indigo-200 active:scale-[0.98] whitespace-nowrap"
                       >
                         <Printer className="h-4 w-4" aria-hidden="true" />
                         <span>{t.printReceipt}</span>
@@ -842,7 +842,7 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                         <a
                           href={invoice.redirect_url}
                           rel="noopener noreferrer"
-                          className="inline-flex w-full min-h-[46px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 text-sm font-semibold text-white shadow-md shadow-indigo-600/20 transition-all hover:from-indigo-700 hover:to-violet-700 active:scale-[0.98]"
+                          className="inline-flex w-full min-h-[46px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition-all hover:brightness-110 active:scale-[0.98]"
                         >
                           <span>{t.continueTo(invoice.merchant_name)}</span>
                           <ExternalLink className="h-4 w-4" aria-hidden="true" />
@@ -850,7 +850,7 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                       ) : (
                         <Link
                           href="/dashboard"
-                          className="inline-flex w-full min-h-[46px] items-center justify-center rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 text-sm font-semibold text-white shadow-md shadow-indigo-600/20 transition-all hover:from-indigo-700 hover:to-violet-700 active:scale-[0.98]"
+                          className="inline-flex w-full min-h-[46px] items-center justify-center rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition-all hover:brightness-110 active:scale-[0.98]"
                         >
                           {t.returnDashboard}
                         </Link>
@@ -864,18 +864,18 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                     animate={{ opacity: 1 }}
                     className="p-5 text-center"
                   >
-                    <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 ring-1 ring-rose-200">
+                    <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-400 ring-1 ring-rose-500/30">
                       <AlertCircle className="h-6 w-6" aria-hidden="true" />
                     </div>
-                    <h1 className="mt-3 font-display text-base font-bold text-slate-900">
+                    <h1 className="mt-3 font-display text-base font-bold text-white">
                       {t.expiredTitle}
                     </h1>
-                    <p className="mt-1 text-xs text-slate-600">
+                    <p className="mt-1 text-xs text-zinc-400">
                       {t.expiredDesc(invoice.merchant_name)}
                     </p>
                     <Link
                       href="/"
-                      className="mt-4 inline-flex w-full min-h-[44px] items-center justify-center rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700"
+                      className="mt-4 inline-flex w-full min-h-[44px] items-center justify-center rounded-xl bg-indigo-500 px-4 text-sm font-semibold text-white hover:bg-indigo-600"
                     >
                       {t.createNew}
                     </Link>
@@ -888,28 +888,28 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                     className="p-4 space-y-3.5"
                   >
                     {/* Network Warning Banner */}
-                    <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11px] font-semibold text-amber-900">
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] font-semibold text-amber-200">
                       <span className="inline-flex items-center gap-1.5">
-                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
                         <span>BSC / BEP20 ONLY</span>
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-300 ring-1 ring-emerald-500/30">
                         <Coins className="h-3 w-3" aria-hidden="true" />
                         <span>USDT</span>
                       </span>
                     </div>
 
                     {/* Crypto Send Card */}
-                    <div className="rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/90 via-teal-50/40 to-white p-3.5">
+                    <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/15 via-[#111520] to-[#0f111a] p-3.5">
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700">
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-300">
                             {lang === 'bn' ? 'সঠিক পরিমাণ পাঠান' : 'Send Exact Amount'}
                           </p>
-                          <p className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                          <p className="font-mono text-2xl font-bold text-white tabular-nums">
                             {formatUsdt(bep20Amount)}
                           </p>
-                          <p className="text-[11px] text-slate-500 tabular-nums">
+                          <p className="text-[11px] text-zinc-400 tabular-nums">
                             ≈ {formatBdt(invoice.amount_bdt)}
                           </p>
                         </div>
@@ -918,8 +918,8 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                           onClick={() => copyText(String(bep20Amount), 'usdt')}
                           className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-all active:scale-[0.97] whitespace-nowrap shrink-0 ${
                             copiedType === 'usdt'
-                              ? 'border-emerald-600 bg-emerald-600 text-white'
-                              : 'border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-50'
+                              ? 'border-emerald-500/50 bg-emerald-500 text-white'
+                              : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20'
                           }`}
                         >
                           {copiedType === 'usdt' ? (
@@ -934,21 +934,21 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                       {/* Receiving Wallet Address */}
                       <div className="mt-3">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="font-semibold text-slate-700">
+                          <span className="font-semibold text-zinc-300">
                             {lang === 'bn' ? 'BEP20 ওয়ালেট ঠিকানা' : 'BEP20 Wallet Address'}
                           </span>
                           <button
                             type="button"
                             onClick={() => setShowQr((prev) => !prev)}
-                            className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:text-emerald-800"
+                            className="inline-flex items-center gap-1 font-semibold text-emerald-300 hover:text-emerald-200"
                           >
                             <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>{showQr ? t.qrHide : t.qrShow}</span>
                           </button>
                         </div>
-                        <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl bg-white/95 px-3 py-2 ring-1 ring-emerald-200/80 shadow-xs">
+                        <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl bg-black/50 px-3 py-2 ring-1 ring-white/10">
                           <span
-                            className="truncate font-mono text-xs font-bold text-slate-900 select-all"
+                            className="truncate font-mono text-xs font-bold text-white select-all"
                             title={bep20Wallet}
                           >
                             {bep20Wallet || 'Not configured'}
@@ -960,8 +960,8 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                               aria-label="Copy BEP20 wallet address"
                               className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg px-2.5 text-xs font-semibold transition-all active:scale-[0.97] whitespace-nowrap shrink-0 ${
                                 copiedType === 'wallet'
-                                  ? 'bg-emerald-600 text-white'
-                                  : 'bg-slate-900 text-white hover:bg-slate-800'
+                                  ? 'bg-emerald-500 text-white'
+                                  : 'bg-indigo-500 text-white hover:bg-indigo-400'
                               }`}
                             >
                               {copiedType === 'wallet' ? (
@@ -975,7 +975,7 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                         </div>
                       </div>
 
-                      {/* Scannable QR Code */}
+                      {/* Scannable QR Code (High-contrast white frame for reliable scanning) */}
                       <AnimatePresence>
                         {showQr && bep20Wallet ? (
                           <motion.div
@@ -986,14 +986,16 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                             transition={{ duration: 0.18 }}
                             className="overflow-hidden"
                           >
-                            <div className="mt-2.5 flex items-center gap-3 rounded-xl border border-emerald-200/70 bg-white p-2.5">
-                              <canvas
-                                ref={bep20QrCanvasRef}
-                                aria-label={`QR code for BEP20 wallet ${bep20Wallet}`}
-                                className="h-[138px] w-[138px] shrink-0 rounded-lg border border-slate-100"
-                              />
-                              <div className="min-w-0 space-y-1 text-[11px] leading-snug text-slate-600">
-                                <p className="font-semibold text-slate-900">
+                            <div className="mt-2.5 flex items-center gap-3 rounded-xl border border-white/10 bg-black/40 p-2.5">
+                              <div className="shrink-0 rounded-lg bg-white p-1.5 shadow-sm">
+                                <canvas
+                                  ref={bep20QrCanvasRef}
+                                  aria-label={`QR code for BEP20 wallet ${bep20Wallet}`}
+                                  className="h-[138px] w-[138px] block rounded"
+                                />
+                              </div>
+                              <div className="min-w-0 space-y-1 text-[11px] leading-snug text-zinc-400">
+                                <p className="font-semibold text-white">
                                   {lang === 'bn' ? 'যেকোনো BSC ওয়ালেট দিয়ে স্ক্যান করুন' : 'Scan with any BEP20 wallet'}
                                 </p>
                                 <p>
@@ -1001,7 +1003,7 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                                     ? 'Binance, Trust Wallet বা MetaMask (BNB Smart Chain) থেকে USDT পাঠান।'
                                     : 'Send from Binance, Trust Wallet, or MetaMask using BNB Smart Chain (BEP20).'}
                                 </p>
-                                <p className="font-mono text-[10px] text-amber-800">
+                                <p className="font-mono text-[10px] text-amber-300">
                                   {lang === 'bn' ? 'TRC20/ERC20 পাঠাবেন না।' : 'Do not send TRC20 or ERC20.'}
                                 </p>
                               </div>
@@ -1015,10 +1017,10 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                     <form onSubmit={handleVerifyBep20} className="space-y-3">
                       <div>
                         <div className="flex items-center justify-between">
-                          <label htmlFor="checkout-txhash" className="text-xs font-semibold text-slate-800">
+                          <label htmlFor="checkout-txhash" className="text-xs font-semibold text-zinc-200">
                             {lang === 'bn' ? 'Transaction Hash (tx_hash)' : 'Transaction Hash (tx_hash)'}
                           </label>
-                          <span className="font-mono text-[10px] font-semibold text-emerald-700">
+                          <span className="font-mono text-[10px] font-semibold text-emerald-400">
                             BSC / BEP20
                           </span>
                         </div>
@@ -1035,13 +1037,13 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                               if (error) setError('');
                             }}
                             placeholder="0x..."
-                            className="block w-full min-h-[48px] rounded-xl border border-slate-300 bg-white pl-3.5 pr-[86px] font-mono text-xs font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                            className="block w-full min-h-[48px] rounded-xl border border-white/10 bg-white/[0.04] pl-3.5 pr-[86px] font-mono text-xs font-semibold text-white placeholder:font-normal placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
                           />
                           <button
                             type="button"
                             onClick={handlePasteTxHash}
                             aria-label="Paste transaction hash from clipboard"
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-100 px-2.5 text-xs font-semibold text-slate-700 transition-all hover:bg-emerald-50 hover:text-emerald-700 active:scale-[0.97]"
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-white/[0.08] px-2.5 text-xs font-semibold text-zinc-200 transition-all hover:bg-emerald-500/20 hover:text-emerald-200 active:scale-[0.97]"
                           >
                             <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>{t.paste}</span>
@@ -1049,7 +1051,7 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                         </div>
 
                         {clipboardHint ? (
-                          <p className="mt-1 text-[11px] text-slate-500">{clipboardHint}</p>
+                          <p className="mt-1 text-[11px] text-zinc-400">{clipboardHint}</p>
                         ) : null}
                       </div>
 
@@ -1061,9 +1063,9 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                             initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: -4 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0 }}
-                            className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-900"
+                            className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs font-medium text-amber-200"
                           >
-                            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
                             <span className="tabular-nums">{t.cooldownNotice(cooldownRemaining)}</span>
                           </motion.div>
                         ) : error ? (
@@ -1074,9 +1076,9 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0 }}
                             transition={{ duration: 0.15 }}
-                            className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-800"
+                            className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs font-medium text-rose-300"
                           >
-                            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+                            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
                             <span>{error}</span>
                           </motion.div>
                         ) : null}
@@ -1085,7 +1087,7 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                       <button
                         type="submit"
                         disabled={verifying || cooldownRemaining > 0}
-                        className="flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 text-sm font-semibold text-white shadow-md shadow-emerald-600/25 transition-all hover:from-emerald-700 hover:to-teal-700 active:scale-[0.98] disabled:opacity-65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+                        className="flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 px-4 text-sm font-semibold text-white shadow-lg shadow-emerald-500/20 transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0f111a]"
                       >
                         {verifying ? (
                           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -1128,10 +1130,10 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                               setSelectedProvider(p);
                               setError('');
                             }}
-                            className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                            className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-all active:scale-[0.98] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
                               active
                                 ? `${meta.ringClass} shadow-sm`
-                                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                                : 'border-white/10 bg-white/[0.03] text-zinc-400 hover:border-white/20 hover:text-white'
                             }`}
                           >
                             <span
@@ -1153,13 +1155,13 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                         <span className={`font-semibold ${activeMeta.accentText}`}>
                           {activeMeta.label} · {t.sendMoney}
                         </span>
-                        <span className="font-mono font-medium text-slate-500">
+                        <span className="font-mono font-medium text-zinc-400">
                           {t.dial} {activeMeta.ussd}
                         </span>
                       </div>
 
-                      <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-white/95 px-3 py-2 ring-1 ring-slate-200/80 shadow-xs">
-                        <span className="font-mono text-xl font-bold tracking-tight text-slate-900 tabular-nums sm:text-2xl">
+                      <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-black/50 px-3 py-2 ring-1 ring-white/10">
+                        <span className="font-mono text-xl font-bold tracking-tight text-white tabular-nums sm:text-2xl">
                           {activeNumber || 'Not configured'}
                         </span>
                         {activeNumber ? (
@@ -1167,10 +1169,10 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                             type="button"
                             onClick={() => copyText(activeNumber, 'number')}
                             aria-label={`Copy ${activeMeta.shortLabel} number ${activeNumber}`}
-                            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-all active:scale-[0.97] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 ${
+                            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-all active:scale-[0.97] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 ${
                               copiedType === 'number'
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-slate-900 text-white hover:bg-slate-800'
+                                ? 'bg-emerald-500 text-white'
+                                : 'bg-indigo-500 text-white hover:bg-indigo-400'
                             }`}
                           >
                             {copiedType === 'number' ? (
@@ -1190,8 +1192,8 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                           onClick={() => copyText(String(invoice.amount_bdt), 'amount')}
                           className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-all active:scale-[0.98] whitespace-nowrap ${
                             copiedType === 'amount'
-                              ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                              : 'border-slate-200/90 bg-white/90 text-slate-700 hover:bg-white hover:text-indigo-700'
+                              ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                              : 'border-white/10 bg-white/[0.04] text-zinc-200 hover:bg-white/[0.08] hover:text-white'
                           }`}
                         >
                           {copiedType === 'amount' ? (
@@ -1210,8 +1212,8 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                           aria-expanded={showQr}
                           className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-all active:scale-[0.98] whitespace-nowrap ${
                             showQr
-                              ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
-                              : 'border-slate-200/90 bg-white/90 text-slate-700 hover:bg-white hover:text-indigo-700'
+                              ? 'border-indigo-400/40 bg-indigo-500/15 text-indigo-200'
+                              : 'border-white/10 bg-white/[0.04] text-zinc-200 hover:bg-white/[0.08] hover:text-white'
                           }`}
                         >
                           <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1219,7 +1221,7 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                         </button>
                       </div>
 
-                      {/* Expandable Scannable QR Drawer */}
+                      {/* Expandable Scannable QR Drawer (white frame keeps scanner readability high) */}
                       <AnimatePresence>
                         {showQr && activeNumber ? (
                           <motion.div
@@ -1230,13 +1232,15 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                             transition={{ duration: 0.18 }}
                             className="overflow-hidden"
                           >
-                            <div className="mt-2.5 flex flex-col items-center rounded-xl border border-slate-200/80 bg-white p-3 text-center">
-                              <canvas
-                                ref={qrCanvasRef}
-                                aria-label={`QR code for ${activeMeta.shortLabel} number ${activeNumber} and amount ${formatBdt(invoice.amount_bdt)}`}
-                                className="h-[148px] w-[148px] rounded-lg"
-                              />
-                              <p className="mt-2 text-[11px] leading-snug text-slate-500">
+                            <div className="mt-2.5 flex flex-col items-center rounded-xl border border-white/10 bg-black/40 p-3 text-center">
+                              <div className="rounded-lg bg-white p-1.5 shadow-sm">
+                                <canvas
+                                  ref={qrCanvasRef}
+                                  aria-label={`QR code for ${activeMeta.shortLabel} number ${activeNumber} and amount ${formatBdt(invoice.amount_bdt)}`}
+                                  className="h-[148px] w-[148px] block rounded"
+                                />
+                              </div>
+                              <p className="mt-2 text-[11px] leading-snug text-zinc-400">
                                 {t.qrCaption}
                               </p>
                             </div>
@@ -1244,7 +1248,7 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                         ) : null}
                       </AnimatePresence>
 
-                      <div className="mt-2.5 space-y-0.5 text-[11px] leading-snug text-slate-600">
+                      <div className="mt-2.5 space-y-0.5 text-[11px] leading-snug text-zinc-400">
                         <p>{instructions[0]}</p>
                         <p>{instructions[1]}</p>
                       </div>
@@ -1254,10 +1258,10 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                     <form onSubmit={handleVerify} className="space-y-3">
                       <div>
                         <div className="flex items-center justify-between">
-                          <label htmlFor="checkout-trxid" className="text-xs font-semibold text-slate-800">
+                          <label htmlFor="checkout-trxid" className="text-xs font-semibold text-zinc-200">
                             {t.enterTrx(activeMeta.shortLabel)}
                           </label>
-                          <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                          <span className="font-mono text-[11px] text-zinc-400 tabular-nums">
                             {t.exact} {formatBdt(invoice.amount_bdt)}
                           </span>
                         </div>
@@ -1275,13 +1279,13 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                               if (error) setError('');
                             }}
                             placeholder="e.g. BKA9X2M7Q1"
-                            className="block w-full min-h-[48px] rounded-xl border border-slate-300 bg-white pl-3.5 pr-[90px] font-mono text-base font-semibold uppercase tracking-wider text-slate-900 placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                            className="block w-full min-h-[48px] rounded-xl border border-white/10 bg-white/[0.04] pl-3.5 pr-[90px] font-mono text-base font-semibold uppercase tracking-wider text-white placeholder:font-normal placeholder:tracking-normal placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                           />
                           <button
                             type="button"
                             onClick={handlePasteTrxId}
                             aria-label="Paste TrxID from clipboard"
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-100 px-2.5 text-xs font-semibold text-slate-700 transition-all hover:bg-indigo-50 hover:text-indigo-700 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-white/[0.08] px-2.5 text-xs font-semibold text-zinc-200 transition-all hover:bg-indigo-500/20 hover:text-indigo-200 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                           >
                             <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>{t.paste}</span>
@@ -1289,7 +1293,7 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                         </div>
 
                         {clipboardHint ? (
-                          <p className="mt-1 text-[11px] text-slate-500">{clipboardHint}</p>
+                          <p className="mt-1 text-[11px] text-zinc-400">{clipboardHint}</p>
                         ) : null}
                       </div>
 
@@ -1301,9 +1305,9 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                             initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: -4 }}
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0 }}
-                            className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-medium text-amber-900"
+                            className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs font-medium text-amber-200"
                           >
-                            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+                            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
                             <span className="tabular-nums">{t.cooldownNotice(cooldownRemaining)}</span>
                           </motion.div>
                         ) : error ? (
@@ -1314,9 +1318,9 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                             animate={{ opacity: 1, y: 0 }}
                             exit={{ opacity: 0 }}
                             transition={{ duration: 0.15 }}
-                            className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-medium text-rose-800"
+                            className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-xs font-medium text-rose-300"
                           >
-                            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+                            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
                             <span>{error}</span>
                           </motion.div>
                         ) : null}
@@ -1325,7 +1329,7 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
                       <button
                         type="submit"
                         disabled={verifying || cooldownRemaining > 0}
-                        className="flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 text-sm font-semibold text-white shadow-md shadow-indigo-600/25 transition-all hover:from-indigo-700 hover:to-violet-700 active:scale-[0.98] disabled:opacity-65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 focus-visible:ring-offset-2"
+                        className="flex w-full min-h-[48px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-65 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0f111a]"
                       >
                         {verifying ? (
                           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -1346,14 +1350,14 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
               </AnimatePresence>
 
               {/* TRUST FOOTER */}
-              <div className="flex items-center justify-center gap-1.5 border-t border-slate-100 bg-slate-50/80 px-4 py-2.5 text-[11px] font-medium text-slate-500">
+              <div className="flex items-center justify-center gap-1.5 border-t border-white/10 bg-white/[0.02] px-4 py-2.5 text-[11px] font-medium text-zinc-400 print:border-slate-200 print:bg-slate-50 print:text-slate-600">
                 {invoice.status === 'pending' && !isExpired ? (
                   <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
-                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
                   </span>
                 ) : (
-                  <Lock className="h-3 w-3 text-emerald-600 shrink-0" aria-hidden="true" />
+                  <Lock className="h-3 w-3 text-emerald-400 shrink-0" aria-hidden="true" />
                 )}
                 <span>{t.trustFooter}</span>
               </div>

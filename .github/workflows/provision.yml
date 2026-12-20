@@ -1,0 +1,224 @@
+name: Auto Web Delivery Provision
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment_id:
+        description: Deployment ID issued by the Master Control Panel
+        required: true
+        type: string
+      job_token:
+        description: Short-lived deployment job token
+        required: true
+        type: string
+      callback_url:
+        description: Dynamic Master Control Panel origin URL
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  provision:
+    name: Provision D1 & Deploy Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Fetch & mask deployment context
+        id: context
+        env:
+          DEPLOYMENT_ID: ${{ inputs.deployment_id }}
+          JOB_TOKEN: ${{ inputs.job_token }}
+          CALLBACK_URL: ${{ inputs.callback_url }}
+        run: |
+          set -euo pipefail
+
+          CLEAN_CALLBACK="${CALLBACK_URL%/}"
+          if [[ ! "$CLEAN_CALLBACK" =~ ^https?:// ]]; then
+            echo "ERROR: Invalid callback_url scheme" >&2
+            exit 1
+          fi
+          echo "CALLBACK_BASE=${CLEAN_CALLBACK}" >> "$GITHUB_ENV"
+
+          PAYLOAD="$(jq -n --arg deployment_id "$DEPLOYMENT_ID" --arg job_token "$JOB_TOKEN" '{deployment_id: $deployment_id, job_token: $job_token}')"
+          RESPONSE_FILE="$(mktemp)"
+          HTTP_CODE="$(curl -sS -o "$RESPONSE_FILE" -w "%{http_code}" \
+            -X POST "${CLEAN_CALLBACK}/api/internal/deploy-context" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD")"
+
+          if [[ "$HTTP_CODE" -lt 200 || "$HTTP_CODE" -ge 300 ]]; then
+            echo "ERROR: deploy-context returned HTTP ${HTTP_CODE}" >&2
+            cat "$RESPONSE_FILE" >&2
+            rm -f "$RESPONSE_FILE"
+            exit 1
+          fi
+
+          CF_API_TOKEN="$(jq -r '.cf_api_token // empty' "$RESPONSE_FILE")"
+          CF_ACCOUNT_ID="$(jq -r '.cf_account_id // empty' "$RESPONSE_FILE")"
+          ADMIN_SETUP_TOKEN="$(jq -r '.admin_setup_token // empty' "$RESPONSE_FILE")"
+          WORKER_NAME="$(jq -r '.worker_name // empty' "$RESPONSE_FILE")"
+          CUSTOM_DOMAIN="$(jq -r '.custom_domain // empty' "$RESPONSE_FILE")"
+          D1_NAME="$(jq -r '.d1_name // .d1_database_name // empty' "$RESPONSE_FILE")"
+          D1_DATABASE_ID="$(jq -r '.d1_database_id // .d1_id // empty' "$RESPONSE_FILE")"
+          R2_PREFIX="$(jq -r '.r2_prefix // .r2_media_prefix // empty' "$RESPONSE_FILE")"
+          MASTER_R2_BUCKET="$(jq -r '.master_r2_bucket // empty' "$RESPONSE_FILE")"
+          rm -f "$RESPONSE_FILE"
+
+          if [[ -z "$CF_API_TOKEN" || -z "$CF_ACCOUNT_ID" ]]; then
+            echo "ERROR: Missing required account credentials from deploy-context" >&2
+            exit 1
+          fi
+          if [[ -z "$WORKER_NAME" || -z "$CUSTOM_DOMAIN" || -z "$D1_NAME" ]]; then
+            echo "ERROR: Missing required deployment target metadata from deploy-context" >&2
+            exit 1
+          fi
+
+          # Mask sensitive credentials before exporting to GITHUB_ENV
+          echo "::add-mask::${CF_API_TOKEN}"
+          echo "::add-mask::${CF_ACCOUNT_ID}"
+          if [[ -n "$ADMIN_SETUP_TOKEN" ]]; then
+            echo "::add-mask::${ADMIN_SETUP_TOKEN}"
+          fi
+
+          {
+            echo "CLOUDFLARE_API_TOKEN=${CF_API_TOKEN}"
+            echo "CLOUDFLARE_ACCOUNT_ID=${CF_ACCOUNT_ID}"
+            echo "ADMIN_SETUP_TOKEN=${ADMIN_SETUP_TOKEN}"
+            echo "DEPLOYMENT_ID=${DEPLOYMENT_ID}"
+            echo "WORKER_NAME=${WORKER_NAME}"
+            echo "CUSTOM_DOMAIN=${CUSTOM_DOMAIN}"
+            echo "D1_NAME=${D1_NAME}"
+            echo "D1_DATABASE_ID=${D1_DATABASE_ID}"
+            echo "R2_PREFIX=${R2_PREFIX}"
+            echo "MASTER_R2_BUCKET=${MASTER_R2_BUCKET}"
+          } >> "$GITHUB_ENV"
+
+      - name: Install dependencies & build
+        id: build
+        run: |
+          set -euo pipefail
+          npm ci --legacy-peer-deps || npm install --legacy-peer-deps
+          npm run build
+
+      - name: Provision D1 database & apply migrations
+        id: d1
+        run: |
+          set -euo pipefail
+
+          CURRENT_D1_ID="${D1_DATABASE_ID:-}"
+          if [[ -z "$CURRENT_D1_ID" ]]; then
+            echo "Creating D1 database ${D1_NAME}..."
+            CREATE_OUT="$(npx wrangler d1 create "${D1_NAME}" 2>&1 || true)"
+            echo "$CREATE_OUT"
+            CURRENT_D1_ID="$(echo "$CREATE_OUT" | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -n 1 || true)"
+            if [[ -z "$CURRENT_D1_ID" ]]; then
+              echo "Checking existing D1 database list for ${D1_NAME}..."
+              LIST_JSON="$(npx wrangler d1 list --json 2>/dev/null || echo '[]')"
+              CURRENT_D1_ID="$(echo "$LIST_JSON" | jq -r --arg name "$D1_NAME" '.[] | select(.name == $name) | .uuid // .database_id // empty' | head -n 1 || true)"
+            fi
+          fi
+
+          if [[ -z "$CURRENT_D1_ID" ]]; then
+            echo "ERROR: Could not determine D1 database UUID for ${D1_NAME}" >&2
+            exit 1
+          fi
+
+          echo "D1_DATABASE_ID=${CURRENT_D1_ID}" >> "$GITHUB_ENV"
+
+          # Safely render wrangler.toml from wrangler.template.toml using Node.js
+          CURRENT_D1_ID="$CURRENT_D1_ID" node -e '
+            const fs = require("fs");
+            const template = fs.readFileSync("wrangler.template.toml", "utf8");
+            const replacements = {
+              "__WORKER_NAME__": process.env.WORKER_NAME || "",
+              "__CUSTOM_DOMAIN__": process.env.CUSTOM_DOMAIN || "",
+              "__D1_NAME__": process.env.D1_NAME || "",
+              "__D1_ID__": process.env.CURRENT_D1_ID || "",
+              "__DEPLOYMENT_ID__": process.env.DEPLOYMENT_ID || "",
+              "__R2_PREFIX__": process.env.R2_PREFIX || "",
+              "__MASTER_R2_BUCKET__": process.env.MASTER_R2_BUCKET || ""
+            };
+            let output = template;
+            for (const [token, value] of Object.entries(replacements)) {
+              output = output.split(token).join(value);
+            }
+            fs.writeFileSync("wrangler.toml", output, "utf8");
+          '
+
+          npx wrangler d1 migrations apply "${D1_NAME}" --remote
+
+      - name: Deploy Worker
+        id: deploy
+        run: |
+          set -euo pipefail
+          npx wrangler deploy
+
+      - name: Notify Master Panel (always)
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          DEPLOYMENT_ID: ${{ inputs.deployment_id }}
+          JOB_TOKEN: ${{ inputs.job_token }}
+          CALLBACK_URL: ${{ inputs.callback_url }}
+          CTX_OUTCOME: ${{ steps.context.outcome }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          D1_OUTCOME: ${{ steps.d1.outcome }}
+          DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
+        run: |
+          set -euo pipefail
+
+          CLEAN_CALLBACK="${CALLBACK_BASE:-${CALLBACK_URL%/}}"
+          if [[ -z "$CLEAN_CALLBACK" || ! "$CLEAN_CALLBACK" =~ ^https?:// ]]; then
+            echo "Skipping callback: invalid callback_url" >&2
+            exit 0
+          fi
+
+          FINAL_STATUS="failed"
+          ERR_MSG=""
+          if [[ "$JOB_STATUS" == "success" && "$DEPLOY_OUTCOME" == "success" ]]; then
+            FINAL_STATUS="live"
+          else
+            if [[ "$CTX_OUTCOME" == "failure" ]]; then
+              ERR_MSG="Failed to fetch deployment context"
+            elif [[ "$BUILD_OUTCOME" == "failure" ]]; then
+              ERR_MSG="Application build step failed"
+            elif [[ "$D1_OUTCOME" == "failure" ]]; then
+              ERR_MSG="D1 provisioning or migration step failed"
+            elif [[ "$DEPLOY_OUTCOME" == "failure" ]]; then
+              ERR_MSG="Worker deployment failed"
+            else
+              ERR_MSG="Provision workflow ended with status: ${JOB_STATUS}"
+            fi
+          fi
+
+          BODY="$(jq -n \
+            --arg deployment_id "$DEPLOYMENT_ID" \
+            --arg job_token "$JOB_TOKEN" \
+            --arg status "$FINAL_STATUS" \
+            --arg d1_database_id "${D1_DATABASE_ID:-}" \
+            --arg worker_name "${WORKER_NAME:-}" \
+            --arg error "$ERR_MSG" \
+            '{
+              deployment_id: $deployment_id,
+              job_token: $job_token,
+              status: $status,
+              d1_database_id: $d1_database_id,
+              worker_name: $worker_name,
+              error: (if $error == "" then null else $error end)
+            }')"
+
+          curl -sS -X POST "${CLEAN_CALLBACK}/api/internal/deploy-complete" \
+            -H "Content-Type: application/json" \
+            -d "$BODY" || true

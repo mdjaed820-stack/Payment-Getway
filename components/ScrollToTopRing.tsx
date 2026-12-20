@@ -68,7 +68,7 @@ export default function ScrollToTopRing() {
         pointerEvents: visible ? 'auto' : 'none',
         transition: 'transform 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease',
       }}
-      className="fixed bottom-20 right-4 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-slate-800 shadow-lg shadow-indigo-950/15 ring-1 ring-slate-200/90 backdrop-blur-md hover:text-indigo-700 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 md:bottom-6 md:right-6 print:hidden"
+      className="fixed bottom-20 right-4 z-40 flex h-11 w-11 items-center justify-center rounded-full bg-[#0f111a]/90 text-zinc-200 shadow-2xl shadow-black/60 ring-1 ring-white/10 backdrop-blur-md hover:text-indigo-300 active:scale-[0.94] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 md:bottom-6 md:right-6 print:hidden"
     >
       <svg
         aria-hidden="true"
@@ -82,7 +82,7 @@ export default function ScrollToTopRing() {
           fill="none"
           stroke="currentColor"
           strokeWidth="2.5"
-          className="text-slate-200/80"
+          className="text-white/10"
         />
         <circle
           cx="22"
@@ -94,7 +94,7 @@ export default function ScrollToTopRing() {
           strokeLinecap="round"
           strokeDasharray={RING_CIRCUMFERENCE}
           strokeDashoffset={dashOffset}
-          className="text-indigo-600"
+          className="text-indigo-400"
         />
       </svg>
       <ArrowUp className="relative h-4 w-4" aria-hidden="true" />

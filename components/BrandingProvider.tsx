@@ -124,12 +124,12 @@ export function BrandMark({ size = 'md', showText = true, textClassName }: Brand
           src={branding.logo_url}
           alt={branding.site_name}
           referrerPolicy="no-referrer"
-          className={`${boxSize} shrink-0 object-contain bg-white ring-1 ring-slate-200/80 p-0.5`}
+          className={`${boxSize} shrink-0 object-contain bg-white/[0.06] ring-1 ring-white/10 p-0.5`}
         />
       ) : (
         <span
           aria-hidden="true"
-          className={`flex ${boxSize} shrink-0 items-center justify-center bg-gradient-to-br from-indigo-600 to-violet-600 font-display font-bold text-white shadow-sm shadow-indigo-600/20`}
+          className={`flex ${boxSize} shrink-0 items-center justify-center bg-gradient-to-br from-indigo-500 to-violet-600 font-display font-bold text-white shadow-sm shadow-indigo-500/30`}
         >
           {getInitials(branding.site_name)}
         </span>
@@ -138,7 +138,7 @@ export function BrandMark({ size = 'md', showText = true, textClassName }: Brand
         <span
           className={
             textClassName ||
-            'font-display text-base font-bold tracking-tight text-slate-900 truncate'
+            'font-display text-base font-bold tracking-tight text-white truncate'
           }
         >
           {branding.site_name}

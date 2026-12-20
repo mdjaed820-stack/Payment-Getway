@@ -58,7 +58,7 @@ import type {
 type AdminTab = 'devices' | 'sms' | 'merchants' | 'fraud' | 'settings';
 
 const ADMIN_CARD_CLASS =
-  'rounded-2xl border border-slate-200/80 bg-white ring-1 ring-inset ring-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-14px_rgba(79,70,229,0.12)]';
+  'rounded-2xl border border-white/10 bg-white/[0.03] backdrop-blur-sm shadow-[0_12px_36px_-18px_rgba(0,0,0,0.8)]';
 
 const ADMIN_NAV: Array<{ id: AdminTab; label: string; shortLabel: string; icon: typeof Smartphone }> = [
   { id: 'devices', label: 'Android Devices', shortLabel: 'Devices', icon: Smartphone },
@@ -721,11 +721,11 @@ export default function AdminWorkspaceClient() {
 
   if (authStatusLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-        <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <div className="h-6 w-36 animate-pulse rounded bg-slate-100" />
-          <div className="mt-4 h-11 w-full animate-pulse rounded-lg bg-slate-100" />
-          <div className="mt-3 h-11 w-full animate-pulse rounded-lg bg-slate-100" />
+      <div className="flex min-h-screen items-center justify-center bg-[#09090b] px-4">
+        <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#0f111a] p-6 shadow-2xl shadow-black/50">
+          <div className="h-6 w-36 animate-pulse rounded-lg bg-white/[0.06]" />
+          <div className="mt-4 h-11 w-full animate-pulse rounded-xl bg-white/[0.06]" />
+          <div className="mt-3 h-11 w-full animate-pulse rounded-xl bg-white/[0.06]" />
         </div>
       </div>
     );
@@ -733,27 +733,27 @@ export default function AdminWorkspaceClient() {
 
   if (!token) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 bg-[radial-gradient(ellipse_at_top,_rgba(79,70,229,0.08),_transparent_55%)] px-4 py-10">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#09090b] bg-[radial-gradient(ellipse_at_top,_rgba(99,102,241,0.16),_transparent_55%)] px-4 py-10">
         <div className="w-full max-w-sm">
-          <div className="mb-4 flex items-center justify-between text-xs text-slate-600">
+          <div className="mb-4 flex items-center justify-between text-xs text-zinc-400">
             <Link href="/" className="inline-flex items-center">
               <BrandMark size="sm" showText />
             </Link>
-            <Link href="/dashboard" className="font-medium hover:text-slate-900">
+            <Link href="/dashboard" className="font-medium transition-colors hover:text-white">
               Merchant Dashboard
             </Link>
           </div>
 
           <PageTransition>
-            <div className={`${ADMIN_CARD_CLASS} p-6 shadow-xl shadow-indigo-950/[0.06]`}>
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-600/20">
+            <div className="rounded-2xl border border-white/10 bg-[#0f111a]/90 p-6 shadow-2xl shadow-black/60 backdrop-blur-md">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-500/25">
                 <Lock className="h-5 w-5" aria-hidden="true" />
               </div>
 
-              <h1 className="mt-4 font-display text-lg font-bold text-slate-900">
+              <h1 className="mt-4 font-display text-lg font-bold text-white">
                 {needsSetup ? 'Claim Admin Control Workspace' : 'Admin Control Sign-In'}
               </h1>
-              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+              <p className="mt-1 text-xs leading-relaxed text-zinc-400">
                 {needsSetup
                   ? 'Set a one-time admin passcode for this workspace to unlock global devices, SMS queue, and merchant controls.'
                   : envConfigured
@@ -763,7 +763,7 @@ export default function AdminWorkspaceClient() {
 
               <form onSubmit={handleAdminAuthSubmit} className="mt-5 space-y-3">
                 <div>
-                  <label htmlFor="admin-passcode" className="block text-xs font-medium text-slate-700">
+                  <label htmlFor="admin-passcode" className="block text-xs font-medium text-zinc-300">
                     {needsSetup ? 'Create Admin Passcode' : 'Admin Passcode'}
                   </label>
                   <input
@@ -774,13 +774,13 @@ export default function AdminWorkspaceClient() {
                     value={passcode}
                     onChange={(e) => setPasscode(e.target.value)}
                     placeholder="Minimum 6 characters"
-                    className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                    className="mt-1 block w-full min-h-[44px] rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                   />
                 </div>
 
                 {needsSetup ? (
                   <div>
-                    <label htmlFor="admin-passcode-confirm" className="block text-xs font-medium text-slate-700">
+                    <label htmlFor="admin-passcode-confirm" className="block text-xs font-medium text-zinc-300">
                       Confirm Passcode
                     </label>
                     <input
@@ -791,13 +791,13 @@ export default function AdminWorkspaceClient() {
                       value={confirmPasscode}
                       onChange={(e) => setConfirmPasscode(e.target.value)}
                       placeholder="Re-enter passcode"
-                      className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                      className="mt-1 block w-full min-h-[44px] rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                     />
                   </div>
                 ) : null}
 
                 {authError ? (
-                  <p role="alert" className="text-xs font-medium text-rose-700">
+                  <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-300">
                     {authError}
                   </p>
                 ) : null}
@@ -805,7 +805,7 @@ export default function AdminWorkspaceClient() {
                 <button
                   type="submit"
                   disabled={authBusy}
-                  className="flex w-full min-h-[46px] items-center justify-center rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 text-sm font-semibold text-white shadow-md shadow-indigo-600/20 transition-all hover:from-indigo-700 hover:to-violet-700 active:scale-[0.98] disabled:opacity-60"
+                  className="flex w-full min-h-[46px] items-center justify-center rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 text-sm font-semibold text-white shadow-lg shadow-indigo-500/25 transition-all hover:from-indigo-400 hover:to-violet-500 active:scale-[0.98] disabled:opacity-60"
                 >
                   {authBusy
                     ? 'Verifying...'
@@ -845,15 +845,15 @@ export default function AdminWorkspaceClient() {
   });
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 pb-20 md:pb-0">
+    <div className="min-h-screen bg-[#09090b] text-zinc-100 pb-20 md:pb-0">
       <div className="mx-auto flex min-h-screen max-w-[1440px]">
         {/* Desktop Collapsible Admin Sidebar */}
         <aside
-          className={`hidden md:flex md:shrink-0 md:flex-col border-r border-slate-200 bg-white transition-[width] duration-200 ease-out ${
+          className={`hidden md:flex md:shrink-0 md:flex-col border-r border-white/10 bg-[#0c0e16] transition-[width] duration-200 ease-out ${
             sidebarCollapsed ? 'md:w-[72px]' : 'md:w-[248px]'
           }`}
         >
-          <div className="flex h-14 items-center justify-between border-b border-slate-200 px-3.5">
+          <div className="flex h-14 items-center justify-between border-b border-white/10 px-3.5">
             <Link
               href="/"
               className="flex items-center gap-2.5 overflow-hidden whitespace-nowrap"
@@ -868,7 +868,7 @@ export default function AdminWorkspaceClient() {
                 onClick={() => setSidebarCollapsed(true)}
                 aria-label="Collapse admin sidebar"
                 title="Collapse sidebar"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-white transition-colors"
               >
                 <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -876,13 +876,13 @@ export default function AdminWorkspaceClient() {
           </div>
 
           {sidebarCollapsed ? (
-            <div className="flex justify-center border-b border-slate-100 py-2">
+            <div className="flex justify-center border-b border-white/[0.06] py-2">
               <button
                 type="button"
                 onClick={() => setSidebarCollapsed(false)}
                 aria-label="Expand admin sidebar"
                 title="Expand sidebar"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-white transition-colors"
               >
                 <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -906,8 +906,8 @@ export default function AdminWorkspaceClient() {
                     sidebarCollapsed ? 'justify-center px-0' : 'justify-between px-3'
                   } ${
                     active
-                      ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      ? 'bg-indigo-500/15 text-indigo-300 ring-1 ring-inset ring-indigo-500/25 font-semibold'
+                      : 'text-zinc-400 hover:bg-white/[0.05] hover:text-white'
                   }`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
@@ -915,7 +915,7 @@ export default function AdminWorkspaceClient() {
                     {!sidebarCollapsed ? <span className="truncate">{item.label}</span> : null}
                   </span>
                   {!sidebarCollapsed && showBadge ? (
-                    <span className="rounded-md bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700 tabular-nums">
+                    <span className="rounded-full bg-rose-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-300 ring-1 ring-rose-500/30 tabular-nums">
                       {flagged}
                     </span>
                   ) : null}
@@ -924,11 +924,11 @@ export default function AdminWorkspaceClient() {
             })}
           </nav>
 
-          <div className="border-t border-slate-200 p-2.5 space-y-1">
+          <div className="border-t border-white/10 p-2.5 space-y-1">
             <Link
               href="/dashboard"
               title="Merchant Panel"
-              className={`flex min-h-[40px] items-center rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 ${
+              className={`flex min-h-[40px] items-center rounded-xl text-xs font-medium text-zinc-400 transition-colors hover:bg-white/[0.05] hover:text-white ${
                 sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-3'
               }`}
             >
@@ -940,7 +940,7 @@ export default function AdminWorkspaceClient() {
               onClick={() => setToken(null)}
               title="Sign Out"
               aria-label="Sign out of admin workspace"
-              className={`flex w-full min-h-[40px] items-center rounded-xl text-xs font-semibold text-rose-700 hover:bg-rose-50 ${
+              className={`flex w-full min-h-[40px] items-center rounded-xl text-xs font-semibold text-rose-400 transition-colors hover:bg-rose-500/10 hover:text-rose-300 ${
                 sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-3'
               }`}
             >
@@ -960,19 +960,19 @@ export default function AdminWorkspaceClient() {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.16 }}
                 onClick={() => setMobileDrawerOpen(false)}
-                className="fixed inset-0 bg-slate-950/40 backdrop-blur-[2px]"
+                className="fixed inset-0 bg-black/70 backdrop-blur-[2px]"
               />
               <motion.aside
                 initial={prefersReduced ? { opacity: 0 } : { x: '-100%' }}
                 animate={prefersReduced ? { opacity: 1 } : { x: 0 }}
                 exit={prefersReduced ? { opacity: 0 } : { x: '-100%' }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className="fixed inset-y-0 left-0 flex w-[272px] max-w-[82vw] flex-col bg-white shadow-2xl"
+                className="fixed inset-y-0 left-0 flex w-[272px] max-w-[82vw] flex-col border-r border-white/10 bg-[#0f111a] shadow-2xl shadow-black/70"
               >
-                <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
+                <div className="flex h-14 items-center justify-between border-b border-white/10 px-4">
                   <Link href="/" className="flex items-center gap-2.5">
                     <BrandMark size="md" showText={false} />
-                    <span className="font-display text-base font-bold text-slate-900">
+                    <span className="font-display text-base font-bold text-white">
                       {branding.site_name} Admin
                     </span>
                   </Link>
@@ -980,7 +980,7 @@ export default function AdminWorkspaceClient() {
                     type="button"
                     onClick={() => setMobileDrawerOpen(false)}
                     aria-label="Close admin menu"
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-zinc-400 hover:bg-white/[0.06] hover:text-white"
                   >
                     <X className="h-5 w-5" aria-hidden="true" />
                   </button>
@@ -997,8 +997,8 @@ export default function AdminWorkspaceClient() {
                         onClick={() => handleSelectTab(item.id)}
                         className={`flex w-full min-h-[44px] items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors ${
                           active
-                            ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                            : 'text-slate-700 hover:bg-slate-50'
+                            ? 'bg-indigo-500/15 text-indigo-300 ring-1 ring-inset ring-indigo-500/25 font-semibold'
+                            : 'text-zinc-300 hover:bg-white/[0.05] hover:text-white'
                         }`}
                       >
                         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -1008,13 +1008,13 @@ export default function AdminWorkspaceClient() {
                   })}
                 </nav>
 
-                <div className="border-t border-slate-200 p-3 space-y-1">
+                <div className="border-t border-white/10 p-3 space-y-1">
                   <Link
                     href="/dashboard"
                     onClick={() => setMobileDrawerOpen(false)}
-                    className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 text-xs font-semibold text-zinc-300 hover:bg-white/[0.05] hover:text-white"
                   >
-                    <LayoutDashboard className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+                    <LayoutDashboard className="h-4 w-4 text-indigo-400" aria-hidden="true" />
                     <span>Switch to Merchant Panel</span>
                   </Link>
                   <button
@@ -1023,7 +1023,7 @@ export default function AdminWorkspaceClient() {
                       setMobileDrawerOpen(false);
                       setToken(null);
                     }}
-                    className="flex w-full min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                    className="flex w-full min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 text-xs font-semibold text-rose-400 hover:bg-rose-500/10 hover:text-rose-300"
                   >
                     <LogOut className="h-4 w-4" aria-hidden="true" />
                     <span>Sign Out</span>
@@ -1038,8 +1038,8 @@ export default function AdminWorkspaceClient() {
           <header
             className={`sticky top-0 z-20 flex items-center justify-between gap-3 border-b px-3.5 transition-all duration-200 sm:px-6 ${
               scrolled
-                ? 'h-12 border-slate-200/80 bg-white/88 shadow-sm backdrop-blur-md'
-                : 'h-14 border-slate-200/90 bg-white/95 backdrop-blur-sm'
+                ? 'h-12 border-white/10 bg-[#09090b]/88 shadow-lg shadow-black/40 backdrop-blur-md'
+                : 'h-14 border-white/10 bg-[#09090b]/95 backdrop-blur-sm'
             }`}
           >
             <div className="flex min-w-0 items-center gap-2 text-sm">
@@ -1047,13 +1047,13 @@ export default function AdminWorkspaceClient() {
                 type="button"
                 onClick={() => setMobileDrawerOpen(true)}
                 aria-label="Open admin navigation drawer"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 active:scale-[0.98] md:hidden shrink-0"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-zinc-300 hover:bg-white/[0.06] hover:text-white active:scale-[0.98] md:hidden shrink-0"
               >
                 <Menu className="h-5 w-5" aria-hidden="true" />
               </button>
-              <span className="hidden text-slate-500 md:inline">Admin</span>
-              <span className="hidden text-slate-300 md:inline" aria-hidden="true">/</span>
-              <h1 className="font-display font-bold text-slate-900 truncate">
+              <span className="hidden text-zinc-500 md:inline">Admin</span>
+              <span className="hidden text-zinc-700 md:inline" aria-hidden="true">/</span>
+              <h1 className="font-display font-bold text-white truncate">
                 {activeTab === 'devices'
                   ? 'Android Device Heartbeats'
                   : activeTab === 'sms'
@@ -1065,10 +1065,10 @@ export default function AdminWorkspaceClient() {
                         : 'Gateway & BEP20 Settings'}
               </h1>
               {data ? (
-                <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 shrink-0">
+                <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300 shrink-0">
                   <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
-                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
                   </span>
                   <span>Live</span>
                 </span>
@@ -1083,7 +1083,7 @@ export default function AdminWorkspaceClient() {
                   checkForUpdates(token);
                 }}
                 disabled={loadingData}
-                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-50 active:scale-[0.98] whitespace-nowrap"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-zinc-200 transition-all hover:border-white/20 hover:bg-white/[0.08] hover:text-white active:scale-[0.98] whitespace-nowrap"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loadingData ? 'animate-spin' : ''}`} aria-hidden="true" />
                 <span className="hidden sm:inline">Refresh</span>
@@ -1106,19 +1106,19 @@ export default function AdminWorkspaceClient() {
                         animate={{ opacity: 1, y: 0 }}
                         exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
                         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                        className={`relative overflow-hidden rounded-2xl border p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_28px_-14px_rgba(79,70,229,0.28)] ${
+                        className={`relative overflow-hidden rounded-2xl border p-4 sm:p-5 backdrop-blur-sm shadow-[0_12px_36px_-14px_rgba(99,102,241,0.3)] ${
                           updateState === 'started'
-                            ? 'border-emerald-200 bg-gradient-to-r from-emerald-50 via-white to-teal-50/80 ring-1 ring-inset ring-white'
-                            : 'border-indigo-200/90 bg-gradient-to-r from-indigo-50/95 via-white to-violet-50/90 ring-1 ring-inset ring-white'
+                            ? 'border-emerald-500/30 bg-gradient-to-r from-emerald-500/15 via-[#0f111a] to-teal-500/10'
+                            : 'border-indigo-500/30 bg-gradient-to-r from-indigo-500/15 via-[#0f111a] to-violet-500/10'
                         }`}
                       >
                         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                           <div className="flex items-start gap-3.5 min-w-0">
                             <div
-                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-sm ${
+                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-lg ${
                                 updateState === 'started'
-                                  ? 'bg-gradient-to-br from-emerald-600 to-teal-600 shadow-emerald-600/20'
-                                  : 'bg-gradient-to-br from-indigo-600 to-violet-600 shadow-indigo-600/20'
+                                  ? 'bg-gradient-to-br from-emerald-500 to-teal-600 shadow-emerald-500/25'
+                                  : 'bg-gradient-to-br from-indigo-500 to-violet-600 shadow-indigo-500/25'
                               }`}
                             >
                               {updateState === 'updating' ? (
@@ -1132,7 +1132,7 @@ export default function AdminWorkspaceClient() {
 
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
-                                <h2 className="font-display text-sm font-bold text-slate-900">
+                                <h2 className="font-display text-sm font-bold text-white">
                                   {updateState === 'started'
                                     ? 'Update in Progress'
                                     : updateState === 'updating'
@@ -1140,10 +1140,10 @@ export default function AdminWorkspaceClient() {
                                       : 'Update Available'}
                                 </h2>
                                 <span
-                                  className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums ring-1 ${
+                                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ring-1 ${
                                     updateState === 'started'
-                                      ? 'bg-emerald-100/70 text-emerald-800 ring-emerald-200/80'
-                                      : 'bg-indigo-100/80 text-indigo-800 ring-indigo-200/80'
+                                      ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30'
+                                      : 'bg-indigo-500/15 text-indigo-300 ring-indigo-500/30'
                                   }`}
                                 >
                                   v{updateInfo.current_version} → v{updateInfo.latest_version}
@@ -1153,19 +1153,19 @@ export default function AdminWorkspaceClient() {
                               {updateState === 'updating' || updateState === 'started' ? (
                                 <p
                                   className={`mt-1 text-xs font-medium ${
-                                    updateState === 'started' ? 'text-emerald-800' : 'text-indigo-800'
+                                    updateState === 'started' ? 'text-emerald-300' : 'text-indigo-300'
                                   }`}
                                 >
                                   {updateFeedback || 'Updating your site... Your data stays completely safe.'}
                                 </p>
                               ) : (
                                 <>
-                                  <p className="mt-1 text-xs leading-relaxed text-slate-600 line-clamp-2">
+                                  <p className="mt-1 text-xs leading-relaxed text-zinc-400 line-clamp-2">
                                     {updateInfo.release_notes ||
                                       'A new release with performance and reliability improvements is ready to install. Your data stays completely safe.'}
                                   </p>
                                   {updateState === 'error' && updateFeedback ? (
-                                    <p role="alert" className="mt-1 text-xs font-medium text-rose-700">
+                                    <p role="alert" className="mt-1 text-xs font-medium text-rose-400">
                                       {updateFeedback}
                                     </p>
                                   ) : null}
@@ -1176,7 +1176,7 @@ export default function AdminWorkspaceClient() {
 
                           <div className="flex items-center gap-2 shrink-0 sm:pl-3">
                             {updateState === 'started' ? (
-                              <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-sm whitespace-nowrap">
+                              <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/30 px-4 text-xs font-semibold text-emerald-300 whitespace-nowrap">
                                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                                 <span>Update Started</span>
                               </span>
@@ -1185,7 +1185,7 @@ export default function AdminWorkspaceClient() {
                                 type="button"
                                 onClick={handleTriggerUpdate}
                                 disabled={updateState === 'updating'}
-                                className="inline-flex min-h-[40px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 text-xs font-semibold text-white shadow-md shadow-indigo-600/20 transition-all hover:from-indigo-700 hover:to-violet-700 active:scale-[0.98] disabled:opacity-75 whitespace-nowrap"
+                                className="inline-flex min-h-[40px] flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-4 text-xs font-semibold text-white shadow-md shadow-indigo-500/25 transition-all hover:from-indigo-400 hover:to-violet-500 active:scale-[0.98] disabled:opacity-75 whitespace-nowrap"
                               >
                                 {updateState === 'updating' ? (
                                   <>
@@ -1206,7 +1206,7 @@ export default function AdminWorkspaceClient() {
                                 type="button"
                                 onClick={() => setUpdateBannerDismissed(true)}
                                 aria-label="Dismiss update banner"
-                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-200/60 hover:text-slate-700"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
                               >
                                 <X className="h-4 w-4" aria-hidden="true" />
                               </button>
@@ -1220,53 +1220,53 @@ export default function AdminWorkspaceClient() {
                   {/* Global Totals */}
                   <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                     <ScrollReveal delayMs={0}>
-                      <div className={`${ADMIN_CARD_CLASS} h-full p-4 transition-transform duration-200 hover:-translate-y-0.5`}>
+                      <div className={`${ADMIN_CARD_CLASS} h-full p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/20`}>
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-medium text-slate-500">Global Verified Today</p>
-                          <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200/70">
+                          <p className="text-xs font-medium text-zinc-400">Global Verified Today</p>
+                          <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300 ring-1 ring-emerald-500/25">
                             Verified
                           </span>
                         </div>
-                        <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                        <p className="mt-2 font-mono text-2xl font-bold text-white tabular-nums">
                           <AnimatedCounter value={data.totals.global_verified_bdt} mode="bdt" />
                         </p>
-                        <p className="mt-0.5 text-xs text-slate-500">All connected merchant sites</p>
+                        <p className="mt-0.5 text-xs text-zinc-500">All connected merchant sites</p>
                       </div>
                     </ScrollReveal>
 
                     <ScrollReveal delayMs={45}>
-                      <div className={`${ADMIN_CARD_CLASS} h-full p-4 transition-transform duration-200 hover:-translate-y-0.5`}>
+                      <div className={`${ADMIN_CARD_CLASS} h-full p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/20`}>
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-medium text-slate-500">Android Heartbeats</p>
-                          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200/70">
+                          <p className="text-xs font-medium text-zinc-400">Android Heartbeats</p>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300 ring-1 ring-emerald-500/25">
                             <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
                               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
-                              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
                             </span>
                             <span>Live</span>
                           </span>
                         </div>
-                        <p className="mt-1.5 font-mono text-2xl font-bold text-slate-900 tabular-nums">
+                        <p className="mt-2 font-mono text-2xl font-bold text-white tabular-nums">
                           <AnimatedCounter value={data.totals.online_devices} /> online
                         </p>
-                        <p className="mt-0.5 text-xs text-rose-700 tabular-nums">
+                        <p className="mt-0.5 text-xs text-rose-400 tabular-nums">
                           {data.totals.offline_devices} offline / revoked
                         </p>
                       </div>
                     </ScrollReveal>
 
                     <ScrollReveal delayMs={90}>
-                      <div className={`${ADMIN_CARD_CLASS} h-full p-4 transition-transform duration-200 hover:-translate-y-0.5`}>
+                      <div className={`${ADMIN_CARD_CLASS} h-full p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-white/20`}>
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-medium text-slate-500">Unmatched SMS Queue</p>
-                          <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-700 ring-1 ring-indigo-200/70">
+                          <p className="text-xs font-medium text-zinc-400">Unmatched SMS Queue</p>
+                          <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-300 ring-1 ring-indigo-500/25">
                             Instant
                           </span>
                         </div>
-                        <p className="mt-1.5 font-mono text-2xl font-bold text-amber-700 tabular-nums">
+                        <p className="mt-2 font-mono text-2xl font-bold text-amber-300 tabular-nums">
                           <AnimatedCounter value={data.totals.unmatched_sms} />
                         </p>
-                        <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+                        <p className="mt-0.5 text-xs text-zinc-500 tabular-nums">
                           {data.totals.total_api_requests} API calls · {data.totals.total_merchants} merchants
                         </p>
                       </div>
@@ -1276,18 +1276,18 @@ export default function AdminWorkspaceClient() {
                       <button
                         type="button"
                         onClick={() => handleSelectTab('fraud')}
-                        className={`${ADMIN_CARD_CLASS} h-full w-full p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-200 hover:bg-rose-50/30 active:scale-[0.98]`}
+                        className={`${ADMIN_CARD_CLASS} h-full w-full p-4 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-500/40 hover:bg-rose-500/[0.06] active:scale-[0.98]`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-medium text-slate-500">Anti-Fraud &amp; Blacklist</p>
-                          <span className="rounded-md bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-700 ring-1 ring-rose-200/70">
+                          <p className="text-xs font-medium text-zinc-400">Anti-Fraud &amp; Blacklist</p>
+                          <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-rose-300 ring-1 ring-rose-500/25">
                             Shield
                           </span>
                         </div>
-                        <p className="mt-1.5 font-mono text-2xl font-bold text-rose-700 tabular-nums">
+                        <p className="mt-2 font-mono text-2xl font-bold text-rose-400 tabular-nums">
                           <AnimatedCounter value={data.totals.blacklist_count} /> blocked
                         </p>
-                        <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                        <p className="mt-0.5 text-xs text-zinc-500 tabular-nums">
                           {data.totals.flagged_attempts} flagged attempts
                         </p>
                       </button>
@@ -1299,8 +1299,8 @@ export default function AdminWorkspaceClient() {
                       role="status"
                       className={`rounded-xl border px-4 py-3 text-xs font-medium ${
                         actionMsg.type === 'ok'
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                          : 'border-rose-200 bg-rose-50 text-rose-800'
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                          : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
                       }`}
                     >
                       {actionMsg.text}
@@ -1311,52 +1311,54 @@ export default function AdminWorkspaceClient() {
                   {activeTab === 'devices' ? (
                     <ScrollReveal>
                       <section className={ADMIN_CARD_CLASS}>
-                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200/80 p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 p-5">
                           <div>
-                            <h2 className="font-display text-base font-bold text-slate-900">
+                            <h2 className="font-display text-base font-bold text-white">
                               Connected Android SMS Forwarders
                             </h2>
-                            <p className="mt-0.5 text-xs text-slate-500">
+                            <p className="mt-0.5 text-xs text-zinc-400">
                               Monitor real-time device heartbeats, battery health, and revoke compromised forwarders.
                             </p>
                           </div>
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
                             <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
                               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
-                              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
                             </span>
                             <span>{data.totals.online_devices} Live</span>
                           </span>
                         </div>
 
-                        <div className="divide-y divide-slate-100">
+                        <div className="divide-y divide-white/[0.06]">
                           {data.devices.map((dev) => {
                             const isOnline = dev.status === 'online';
                             return (
                               <div
                                 key={dev.id}
-                                className="flex flex-col gap-3 p-4 transition-colors hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between"
+                                className="flex flex-col gap-3 p-4 transition-colors hover:bg-white/[0.03] sm:flex-row sm:items-center sm:justify-between"
                               >
                                 <div className="min-w-0">
                                   <div className="flex flex-wrap items-center gap-2 text-sm">
-                                    <span className="font-semibold text-slate-900">{dev.device_name}</span>
-                                    <span aria-hidden="true" className="text-slate-300">·</span>
-                                    <span className="text-xs text-slate-600">{dev.merchant_name}</span>
-                                    <span aria-hidden="true" className="text-slate-300">·</span>
+                                    <span className="font-semibold text-white">{dev.device_name}</span>
+                                    <span aria-hidden="true" className="text-zinc-600">·</span>
+                                    <span className="text-xs text-zinc-400">{dev.merchant_name}</span>
+                                    <span aria-hidden="true" className="text-zinc-600">·</span>
                                     <span
-                                      className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
-                                        isOnline ? 'text-emerald-700' : 'text-rose-700'
+                                      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${
+                                        isOnline
+                                          ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/25'
+                                          : 'bg-rose-500/15 text-rose-300 ring-rose-500/25'
                                       }`}
                                     >
                                       {isOnline ? (
-                                        <span className="relative flex h-2 w-2" aria-hidden="true">
+                                        <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
                                           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75 motion-reduce:hidden" />
-                                          <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                                          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
                                         </span>
                                       ) : (
-                                        <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+                                        <WifiOff className="h-3 w-3" aria-hidden="true" />
                                       )}
-                                      {isOnline ? <Wifi className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+                                      {isOnline ? <Wifi className="h-3 w-3" aria-hidden="true" /> : null}
                                       <span>
                                         {dev.status === 'online'
                                           ? 'Online'
@@ -1366,18 +1368,18 @@ export default function AdminWorkspaceClient() {
                                       </span>
                                     </span>
                                   </div>
-                                  <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-xs text-slate-500 tabular-nums">
+                                  <div className="mt-1.5 flex flex-wrap items-center gap-2 font-mono text-xs text-zinc-400 tabular-nums">
                                     <span>{dev.sim_slot}</span>
-                                    <span aria-hidden="true">·</span>
+                                    <span aria-hidden="true" className="text-zinc-600">·</span>
                                     <span className="inline-flex items-center gap-1">
-                                      <Battery className="h-3.5 w-3.5" aria-hidden="true" />
+                                      <Battery className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
                                       {dev.battery_level}%
                                     </span>
-                                    <span aria-hidden="true">·</span>
+                                    <span aria-hidden="true" className="text-zinc-600">·</span>
                                     <span>{dev.sms_received_count} SMS relayed</span>
-                                    <span aria-hidden="true">·</span>
+                                    <span aria-hidden="true" className="text-zinc-600">·</span>
                                     <span className="inline-flex items-center gap-1">
-                                      <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+                                      <Activity className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
                                       Heartbeat {formatRelativeTime(dev.last_heartbeat_at)}
                                     </span>
                                   </div>
@@ -1389,7 +1391,7 @@ export default function AdminWorkspaceClient() {
                                       type="button"
                                       disabled={busyRowId === dev.id}
                                       onClick={() => handleDeviceStatusChange(dev.id, 'online')}
-                                      className="min-h-[36px] rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 transition-all hover:bg-emerald-100 active:scale-[0.98] whitespace-nowrap"
+                                      className="min-h-[36px] rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-300 transition-all hover:bg-emerald-500/25 active:scale-[0.98] whitespace-nowrap"
                                     >
                                       Mark Online
                                     </button>
@@ -1398,7 +1400,7 @@ export default function AdminWorkspaceClient() {
                                       type="button"
                                       disabled={busyRowId === dev.id}
                                       onClick={() => handleDeviceStatusChange(dev.id, 'offline')}
-                                      className="min-h-[36px] rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-all hover:bg-slate-50 active:scale-[0.98] whitespace-nowrap"
+                                      className="min-h-[36px] rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-all hover:bg-white/[0.08] hover:text-white active:scale-[0.98] whitespace-nowrap"
                                     >
                                       Set Offline
                                     </button>
@@ -1408,7 +1410,7 @@ export default function AdminWorkspaceClient() {
                                       type="button"
                                       disabled={busyRowId === dev.id}
                                       onClick={() => handleDeviceStatusChange(dev.id, 'revoked')}
-                                      className="min-h-[36px] rounded-lg border border-rose-200 bg-white px-3 text-xs font-medium text-rose-700 transition-all hover:bg-rose-50 active:scale-[0.98] whitespace-nowrap"
+                                      className="min-h-[36px] rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 text-xs font-medium text-rose-300 transition-all hover:bg-rose-500/20 active:scale-[0.98] whitespace-nowrap"
                                     >
                                       Revoke
                                     </button>
@@ -1426,30 +1428,30 @@ export default function AdminWorkspaceClient() {
                   {activeTab === 'sms' ? (
                     <ScrollReveal>
                       <section className={ADMIN_CARD_CLASS}>
-                        <div className="flex flex-col gap-3 border-b border-slate-200/80 p-5">
+                        <div className="flex flex-col gap-3 border-b border-white/10 p-5">
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div>
                               <div className="flex flex-wrap items-center gap-2">
-                                <h2 className="font-display text-base font-bold text-slate-900">
+                                <h2 className="font-display text-base font-bold text-white">
                                   Global SMS Queue &amp; Manual Reconciliation
                                 </h2>
-                                <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-700 ring-1 ring-indigo-200/70">
+                                <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-300 ring-1 ring-indigo-500/25">
                                   Instant
                                 </span>
                               </div>
-                              <p className="mt-0.5 text-xs text-slate-500">
+                              <p className="mt-0.5 text-xs text-zinc-400">
                                 Manually approve or match unmatched TrxIDs to pending merchant invoices instantly.
                               </p>
                             </div>
 
-                            <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 self-start sm:self-auto">
+                            <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] p-1 self-start sm:self-auto">
                               <button
                                 type="button"
                                 onClick={() => setOnlyUnmatched(true)}
                                 className={`min-h-[34px] rounded-lg px-3 text-xs font-medium transition-all active:scale-[0.98] whitespace-nowrap ${
                                   onlyUnmatched
-                                    ? 'bg-white text-indigo-700 shadow-sm'
-                                    : 'text-slate-600 hover:text-slate-900'
+                                    ? 'bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-500/30 shadow-sm'
+                                    : 'text-zinc-400 hover:text-white'
                                 }`}
                               >
                                 Unmatched ({data.totals.unmatched_sms})
@@ -1459,8 +1461,8 @@ export default function AdminWorkspaceClient() {
                                 onClick={() => setOnlyUnmatched(false)}
                                 className={`min-h-[34px] rounded-lg px-3 text-xs font-medium transition-all active:scale-[0.98] whitespace-nowrap ${
                                   !onlyUnmatched
-                                    ? 'bg-white text-indigo-700 shadow-sm'
-                                    : 'text-slate-600 hover:text-slate-900'
+                                    ? 'bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-500/30 shadow-sm'
+                                    : 'text-zinc-400 hover:text-white'
                                 }`}
                               >
                                 All SMS ({data.sms_queue.length})
@@ -1470,21 +1472,21 @@ export default function AdminWorkspaceClient() {
 
                           {/* Quick Search Input */}
                           <div className="relative max-w-md">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden="true" />
                             <input
                               type="text"
                               value={smsQuery}
                               onChange={(e) => setSmsQuery(e.target.value)}
                               placeholder="Search TrxID, merchant, sender, or wallet..."
                               aria-label="Filter global SMS queue"
-                              className="block w-full min-h-[40px] rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-9 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                              className="block w-full min-h-[40px] rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-9 text-xs text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                             />
                             {smsQuery ? (
                               <button
                                 type="button"
                                 onClick={() => setSmsQuery('')}
                                 aria-label="Clear SMS filter"
-                                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:bg-white/[0.08] hover:text-white"
                               >
                                 <X className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
@@ -1496,11 +1498,11 @@ export default function AdminWorkspaceClient() {
                           <div className="p-10 text-center">
                             {smsQ ? (
                               <>
-                                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-zinc-400">
                                   <SearchX className="h-6 w-6" aria-hidden="true" />
                                 </div>
-                                <p className="mt-3 text-sm font-semibold text-slate-800">No matching SMS entries</p>
-                                <p className="mt-1 text-xs text-slate-500">
+                                <p className="mt-3 text-sm font-semibold text-white">No matching SMS entries</p>
+                                <p className="mt-1 text-xs text-zinc-400">
                                   Nothing matched &ldquo;{smsQuery}&rdquo; in this view.
                                 </p>
                                 <button
@@ -1509,23 +1511,23 @@ export default function AdminWorkspaceClient() {
                                     setSmsQuery('');
                                     setOnlyUnmatched(false);
                                   }}
-                                  className="mt-4 inline-flex min-h-[36px] items-center rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-50 active:scale-[0.98]"
+                                  className="mt-4 inline-flex min-h-[36px] items-center rounded-xl border border-white/10 bg-white/[0.05] px-3.5 text-xs font-semibold text-zinc-200 transition-all hover:bg-white/[0.1] hover:text-white active:scale-[0.98]"
                                 >
                                   Reset Filters
                                 </button>
                               </>
                             ) : (
                               <>
-                                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+                                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-500/25 bg-emerald-500/15 text-emerald-300">
                                   <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
                                 </div>
-                                <p className="mt-3 text-sm font-semibold text-slate-800">All SMS entries are reconciled</p>
-                                <p className="mt-1 text-xs text-slate-500">No unmatched TrxIDs waiting in the queue.</p>
+                                <p className="mt-3 text-sm font-semibold text-white">All SMS entries are reconciled</p>
+                                <p className="mt-1 text-xs text-zinc-400">No unmatched TrxIDs waiting in the queue.</p>
                               </>
                             )}
                           </div>
                         ) : (
-                          <div className="divide-y divide-slate-100">
+                          <div className="divide-y divide-white/[0.06]">
                             {visibleSms.map((sms) => {
                               const matchingPendingInvoices = data.pending_invoices.filter(
                                 (inv) => inv.user_id === sms.user_id
@@ -1533,11 +1535,11 @@ export default function AdminWorkspaceClient() {
                               return (
                                 <div
                                   key={sms.id}
-                                  className="flex flex-col gap-3 p-4 transition-colors hover:bg-slate-50/70 lg:flex-row lg:items-center lg:justify-between"
+                                  className="flex flex-col gap-3 p-4 transition-colors hover:bg-white/[0.03] lg:flex-row lg:items-center lg:justify-between"
                                 >
                                   <div className="min-w-0">
                                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                                      <span className="font-mono text-sm font-semibold text-slate-900">
+                                      <span className="font-mono text-sm font-semibold text-white">
                                         <HighlightText text={sms.trx_id} query={smsQuery} />
                                       </span>
                                       <CopyButton
@@ -1547,22 +1549,24 @@ export default function AdminWorkspaceClient() {
                                         toastText={`Copied TrxID ${sms.trx_id}`}
                                         className="min-h-[26px] px-1.5 py-0.5 text-[10px]"
                                       />
-                                      <span aria-hidden="true" className="text-slate-300">·</span>
+                                      <span aria-hidden="true" className="text-zinc-600">·</span>
                                       <span className={`font-semibold ${PROVIDER_META[sms.provider].accentText}`}>
                                         <HighlightText text={PROVIDER_META[sms.provider].shortLabel} query={smsQuery} />
                                       </span>
-                                      <span aria-hidden="true" className="text-slate-300">·</span>
-                                      <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                                      <span aria-hidden="true" className="text-zinc-600">·</span>
+                                      <span className="font-mono font-semibold text-white tabular-nums">
                                         {formatBdt(sms.amount_bdt)}
                                       </span>
-                                      <span aria-hidden="true" className="text-slate-300">·</span>
-                                      <span className="text-slate-600">
+                                      <span aria-hidden="true" className="text-zinc-600">·</span>
+                                      <span className="text-zinc-300">
                                         <HighlightText text={sms.merchant_name} query={smsQuery} />
                                       </span>
-                                      <span aria-hidden="true" className="text-slate-300">·</span>
+                                      <span aria-hidden="true" className="text-zinc-600">·</span>
                                       <span
-                                        className={`font-medium ${
-                                          sms.status === 'unused' ? 'text-amber-700' : 'text-emerald-700'
+                                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${
+                                          sms.status === 'unused'
+                                            ? 'bg-amber-500/15 text-amber-300 ring-amber-500/25'
+                                            : 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/25'
                                         }`}
                                       >
                                         {sms.status === 'unused'
@@ -1572,10 +1576,10 @@ export default function AdminWorkspaceClient() {
                                             : 'Matched'}
                                       </span>
                                     </div>
-                                    <p className="mt-1 text-xs text-slate-500">
+                                    <p className="mt-1.5 text-xs text-zinc-400">
                                       <HighlightText text={sms.raw_body} query={smsQuery} />
                                     </p>
-                                    <p className="mt-1 font-mono text-[11px] text-slate-400 tabular-nums">
+                                    <p className="mt-1 font-mono text-[11px] text-zinc-500 tabular-nums">
                                       Sender <HighlightText text={sms.sender_number} query={smsQuery} /> · {formatRelativeTime(sms.received_at)}
                                     </p>
                                   </div>
@@ -1591,7 +1595,7 @@ export default function AdminWorkspaceClient() {
                                             [sms.id]: e.target.value,
                                           }))
                                         }
-                                        className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:border-indigo-600 focus:outline-none"
+                                        className="min-h-[38px] rounded-xl border border-white/10 bg-[#0f111a] px-2.5 text-xs text-zinc-100 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                                       >
                                         <option value="">Approve without invoice</option>
                                         {matchingPendingInvoices.map((inv) => (
@@ -1604,14 +1608,14 @@ export default function AdminWorkspaceClient() {
                                         type="button"
                                         disabled={busyRowId === sms.id}
                                         onClick={() => handleManualApproveSms(sms.id, sms.trx_id)}
-                                        className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 text-xs font-semibold text-white transition-all hover:from-indigo-700 hover:to-violet-700 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                                        className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-3.5 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 transition-all hover:from-indigo-400 hover:to-violet-500 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
                                       >
                                         <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
                                         <span>Approve &amp; Match</span>
                                       </button>
                                     </div>
                                   ) : (
-                                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-1 font-mono text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200/70 shrink-0">
+                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 font-mono text-xs font-semibold text-emerald-300 ring-1 ring-emerald-500/25 shrink-0">
                                       <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                                       <span>{sms.matched_invoice_id ? `Invoice ${sms.matched_invoice_id}` : 'Approved'}</span>
                                     </span>
@@ -1629,37 +1633,37 @@ export default function AdminWorkspaceClient() {
                   {activeTab === 'merchants' ? (
                     <ScrollReveal>
                       <section className={`${ADMIN_CARD_CLASS} overflow-hidden`}>
-                        <div className="flex flex-col gap-3 border-b border-slate-200/80 p-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex flex-col gap-3 border-b border-white/10 p-5 sm:flex-row sm:items-center sm:justify-between">
                           <div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <h2 className="font-display text-base font-bold text-slate-900">
+                              <h2 className="font-display text-base font-bold text-white">
                                 Merchants &amp; Daily API Usage
                               </h2>
-                              <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200/70">
+                              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300 ring-1 ring-emerald-500/25">
                                 Verified
                               </span>
                             </div>
-                            <p className="mt-0.5 text-xs text-slate-500">
+                            <p className="mt-0.5 text-xs text-zinc-400">
                               Verified BDT throughput, active API keys, and connected Android device health per merchant.
                             </p>
                           </div>
 
                           <div className="relative w-full sm:w-64">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden="true" />
                             <input
                               type="text"
                               value={merchantQuery}
                               onChange={(e) => setMerchantQuery(e.target.value)}
                               placeholder="Search merchant or email..."
                               aria-label="Filter merchants"
-                              className="block w-full min-h-[38px] rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                              className="block w-full min-h-[38px] rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-8 text-xs text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                             />
                             {merchantQuery ? (
                               <button
                                 type="button"
                                 onClick={() => setMerchantQuery('')}
                                 aria-label="Clear merchant search"
-                                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:bg-white/[0.08] hover:text-white"
                               >
                                 <X className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
@@ -1669,17 +1673,17 @@ export default function AdminWorkspaceClient() {
 
                         {visibleMerchants.length === 0 ? (
                           <div className="p-10 text-center">
-                            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+                            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-zinc-400">
                               <SearchX className="h-6 w-6" aria-hidden="true" />
                             </div>
-                            <p className="mt-3 text-sm font-semibold text-slate-800">No merchants matched</p>
-                            <p className="mt-1 text-xs text-slate-500">
+                            <p className="mt-3 text-sm font-semibold text-white">No merchants matched</p>
+                            <p className="mt-1 text-xs text-zinc-400">
                               No business matched &ldquo;{merchantQuery}&rdquo;.
                             </p>
                             <button
                               type="button"
                               onClick={() => setMerchantQuery('')}
-                              className="mt-4 inline-flex min-h-[36px] items-center rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition-all hover:bg-slate-50 active:scale-[0.98]"
+                              className="mt-4 inline-flex min-h-[36px] items-center rounded-xl border border-white/10 bg-white/[0.05] px-3.5 text-xs font-semibold text-zinc-200 transition-all hover:bg-white/[0.1] hover:text-white active:scale-[0.98]"
                             >
                               Clear Search
                             </button>
@@ -1687,7 +1691,7 @@ export default function AdminWorkspaceClient() {
                         ) : (
                           <div className="overflow-x-auto">
                             <table className="w-full text-left text-xs">
-                              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                              <thead className="border-b border-white/10 bg-white/[0.04] text-zinc-400">
                                 <tr>
                                   <th className="px-5 py-3 font-semibold">Merchant</th>
                                   <th className="px-5 py-3 font-semibold text-right">Daily Verified</th>
@@ -1696,30 +1700,30 @@ export default function AdminWorkspaceClient() {
                                   <th className="px-5 py-3 font-semibold text-right">Devices Online</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-slate-100">
+                              <tbody className="divide-y divide-white/[0.06]">
                                 {visibleMerchants.map((m) => (
-                                  <tr key={m.id} className="transition-colors hover:bg-slate-50/70">
+                                  <tr key={m.id} className="transition-colors hover:bg-white/[0.03]">
                                     <td className="px-5 py-3.5">
-                                      <div className="font-semibold text-slate-900">
+                                      <div className="font-semibold text-white">
                                         <HighlightText text={m.business_name} query={merchantQuery} />
                                       </div>
-                                      <div className="mt-0.5 text-[11px] text-slate-500">
+                                      <div className="mt-0.5 text-[11px] text-zinc-400">
                                         <HighlightText text={m.name} query={merchantQuery} /> · <HighlightText text={m.email} query={merchantQuery} />
                                       </div>
                                     </td>
-                                    <td className="px-5 py-3.5 text-right font-mono font-semibold text-emerald-700 tabular-nums">
+                                    <td className="px-5 py-3.5 text-right font-mono font-semibold text-emerald-400 tabular-nums">
                                       {formatBdt(m.daily_verified_bdt)}
                                     </td>
-                                    <td className="px-5 py-3.5 text-right font-mono text-slate-900 tabular-nums">
+                                    <td className="px-5 py-3.5 text-right font-mono text-zinc-100 tabular-nums">
                                       {m.api_requests_today}
                                     </td>
-                                    <td className="px-5 py-3.5 text-right font-mono text-slate-700 tabular-nums">
+                                    <td className="px-5 py-3.5 text-right font-mono text-zinc-300 tabular-nums">
                                       {m.active_keys}
                                     </td>
-                                    <td className="px-5 py-3.5 text-right font-mono text-slate-700 tabular-nums">
+                                    <td className="px-5 py-3.5 text-right font-mono text-zinc-300 tabular-nums">
                                       <span className="inline-flex items-center justify-end gap-1.5">
                                         {m.online_devices > 0 ? (
-                                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
                                         ) : null}
                                         <span>{m.online_devices}/{m.total_devices}</span>
                                       </span>
@@ -1742,10 +1746,10 @@ export default function AdminWorkspaceClient() {
                         <section className={`${ADMIN_CARD_CLASS} p-5`}>
                           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                             <div>
-                              <h2 className="font-display text-base font-bold text-slate-900">
+                              <h2 className="font-display text-base font-bold text-white">
                                 Admin Blacklist (Blocked Senders &amp; Flagged TrxIDs)
                               </h2>
-                              <p className="mt-0.5 text-xs text-slate-500">
+                              <p className="mt-0.5 text-xs text-zinc-400">
                                 Blocked sender numbers and TrxIDs are rejected automatically across all hosted checkout verifications and incoming SMS feeds.
                               </p>
                             </div>
@@ -1756,14 +1760,14 @@ export default function AdminWorkspaceClient() {
                           className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12"
                         >
                           <div className="lg:col-span-3">
-                            <label htmlFor="bl-type" className="block text-xs font-medium text-slate-700">
+                            <label htmlFor="bl-type" className="block text-xs font-medium text-zinc-300">
                               Block Type
                             </label>
                             <select
                               id="bl-type"
                               value={blType}
                               onChange={(e) => setBlType(e.target.value as BlacklistEntryType)}
-                              className="mt-1 block w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                              className="mt-1 block w-full min-h-[42px] rounded-xl border border-white/10 bg-[#0f111a] px-3 text-sm text-white focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                             >
                               <option value="sender">Sender Phone Number</option>
                               <option value="trx_id">Flagged TrxID</option>
@@ -1771,7 +1775,7 @@ export default function AdminWorkspaceClient() {
                           </div>
 
                           <div className="lg:col-span-3">
-                            <label htmlFor="bl-value" className="block text-xs font-medium text-slate-700">
+                            <label htmlFor="bl-value" className="block text-xs font-medium text-zinc-300">
                               {blType === 'sender' ? 'Sender Number' : 'Transaction ID'}
                             </label>
                             <input
@@ -1781,12 +1785,12 @@ export default function AdminWorkspaceClient() {
                               value={blValue}
                               onChange={(e) => setBlValue(e.target.value)}
                               placeholder={blType === 'sender' ? '017XXXXXXXX' : 'e.g. FAKE998877'}
-                              className="mt-1 block w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                              className="mt-1 block w-full min-h-[42px] rounded-xl border border-white/10 bg-white/[0.04] px-3 font-mono text-sm text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                             />
                           </div>
 
                           <div className="lg:col-span-4">
-                            <label htmlFor="bl-reason" className="block text-xs font-medium text-slate-700">
+                            <label htmlFor="bl-reason" className="block text-xs font-medium text-zinc-300">
                               Reason
                             </label>
                             <input
@@ -1795,7 +1799,7 @@ export default function AdminWorkspaceClient() {
                               value={blReason}
                               onChange={(e) => setBlReason(e.target.value)}
                               placeholder="Repeated fake SMS or chargeback abuse"
-                              className="mt-1 block w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                              className="mt-1 block w-full min-h-[42px] rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                             />
                           </div>
 
@@ -1803,7 +1807,7 @@ export default function AdminWorkspaceClient() {
                             <button
                               type="submit"
                               disabled={blBusy}
-                              className="inline-flex w-full min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-rose-700 px-3.5 text-xs font-semibold text-white transition-all hover:bg-rose-800 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                              className="inline-flex w-full min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3.5 text-xs font-semibold text-white shadow-md shadow-rose-600/20 transition-all hover:bg-rose-500 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
                             >
                               <Plus className="h-4 w-4" aria-hidden="true" />
                               <span>{blBusy ? 'Blocking...' : 'Block Entry'}</span>
@@ -1811,9 +1815,9 @@ export default function AdminWorkspaceClient() {
                           </div>
                         </form>
 
-                        <div className="mt-5 divide-y divide-slate-100 border-t border-slate-200">
+                        <div className="mt-5 divide-y divide-white/[0.06] border-t border-white/10">
                           {(data.blacklist ?? []).length === 0 ? (
-                            <div className="py-6 text-center text-xs text-slate-500">
+                            <div className="py-6 text-center text-xs text-zinc-500">
                               No blacklisted senders or TrxIDs currently active.
                             </div>
                           ) : (
@@ -1824,26 +1828,26 @@ export default function AdminWorkspaceClient() {
                               >
                                 <div className="min-w-0">
                                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                                    <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 font-semibold text-rose-700 ring-1 ring-rose-200/80">
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2.5 py-0.5 font-semibold text-rose-300 ring-1 ring-rose-500/25">
                                       <Ban className="h-3 w-3" aria-hidden="true" />
                                       <span>{entry.entry_type === 'sender' ? 'Sender Number' : 'Flagged TrxID'}</span>
                                     </span>
-                                    <span className="font-mono text-sm font-bold text-slate-900">
+                                    <span className="font-mono text-sm font-bold text-white">
                                       {entry.value}
                                     </span>
-                                    <span aria-hidden="true" className="text-slate-300">·</span>
-                                    <span className="font-mono text-slate-500 tabular-nums">
+                                    <span aria-hidden="true" className="text-zinc-600">·</span>
+                                    <span className="font-mono text-zinc-500 tabular-nums">
                                       {formatRelativeTime(entry.created_at)}
                                     </span>
                                   </div>
-                                  <p className="mt-1 text-xs text-slate-600">{entry.reason}</p>
+                                  <p className="mt-1 text-xs text-zinc-400">{entry.reason}</p>
                                 </div>
 
                                 <button
                                   type="button"
                                   disabled={busyRowId === entry.id}
                                   onClick={() => handleRemoveBlacklist(entry.id, entry.value)}
-                                  className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-all hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 active:scale-[0.98] whitespace-nowrap shrink-0 self-start sm:self-auto"
+                                  className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-zinc-200 transition-all hover:border-rose-500/30 hover:bg-rose-500/15 hover:text-rose-300 active:scale-[0.98] whitespace-nowrap shrink-0 self-start sm:self-auto"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                   <span>Remove</span>
@@ -1858,25 +1862,25 @@ export default function AdminWorkspaceClient() {
                       {/* Suspicious & Repeated Failed Attempts */}
                       <ScrollReveal delayMs={60}>
                         <section className={ADMIN_CARD_CLASS}>
-                          <div className="border-b border-slate-200/80 p-5">
-                            <h2 className="font-display text-base font-bold text-slate-900">
+                          <div className="border-b border-white/10 p-5">
+                            <h2 className="font-display text-base font-bold text-white">
                               Suspicious &amp; Auto-Flagged Verification Attempts
                             </h2>
-                            <p className="mt-0.5 text-xs text-slate-500">
+                            <p className="mt-0.5 text-xs text-zinc-400">
                               Repeated failed TrxID submissions from the same IP or invoice trigger automatic temporary cooldown throttling.
                             </p>
                           </div>
 
                           {(data.fraud_alerts ?? []).length === 0 ? (
                             <div className="p-8 text-center">
-                              <ShieldCheck className="mx-auto h-7 w-7 text-emerald-600" aria-hidden="true" />
-                              <p className="mt-2 text-sm font-medium text-slate-800">No suspicious attempts detected</p>
-                              <p className="mt-1 text-xs text-slate-500">
+                              <ShieldCheck className="mx-auto h-7 w-7 text-emerald-400" aria-hidden="true" />
+                              <p className="mt-2 text-sm font-medium text-white">No suspicious attempts detected</p>
+                              <p className="mt-1 text-xs text-zinc-400">
                                 Failed verification throttling logs will appear here automatically.
                               </p>
                             </div>
                           ) : (
-                            <div className="divide-y divide-slate-100">
+                            <div className="divide-y divide-white/[0.06]">
                               {(data.fraud_alerts ?? []).map((alert) => {
                                 const alreadyBlocked = (data.blacklist ?? []).some(
                                   (b) => b.entry_type === 'trx_id' && b.value.toUpperCase() === alert.trx_id.toUpperCase()
@@ -1884,11 +1888,11 @@ export default function AdminWorkspaceClient() {
                                 return (
                                   <div
                                     key={alert.id}
-                                    className="flex flex-col gap-3 p-4 transition-colors hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between"
+                                    className="flex flex-col gap-3 p-4 transition-colors hover:bg-white/[0.03] sm:flex-row sm:items-center sm:justify-between"
                                   >
                                     <div className="min-w-0">
                                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                                        <span className="font-mono text-sm font-bold text-slate-900">
+                                        <span className="font-mono text-sm font-bold text-white">
                                           {alert.trx_id}
                                         </span>
                                         <CopyButton
@@ -1898,28 +1902,30 @@ export default function AdminWorkspaceClient() {
                                           toastText={`Copied ${alert.trx_id}`}
                                           className="min-h-[26px] px-1.5 py-0.5 text-[10px]"
                                         />
-                                        <span aria-hidden="true" className="text-slate-300">·</span>
+                                        <span aria-hidden="true" className="text-zinc-600">·</span>
                                         <span className={`font-semibold ${PROVIDER_META[alert.provider].accentText}`}>
                                           {PROVIDER_META[alert.provider].shortLabel}
                                         </span>
-                                        <span aria-hidden="true" className="text-slate-300">·</span>
+                                        <span aria-hidden="true" className="text-zinc-600">·</span>
                                         <span
-                                          className={`font-semibold ${
-                                            alert.flagged ? 'text-rose-700' : 'text-amber-700'
+                                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${
+                                            alert.flagged
+                                              ? 'bg-rose-500/15 text-rose-300 ring-rose-500/25'
+                                              : 'bg-amber-500/15 text-amber-300 ring-amber-500/25'
                                           }`}
                                         >
                                           {alert.flagged ? 'Auto-Flagged · Cooldown Triggered' : 'Failed Attempt'}
                                         </span>
                                       </div>
-                                      <p className="mt-1 text-xs text-slate-600">{alert.reason}</p>
-                                      <p className="mt-1 font-mono text-[11px] text-slate-400 tabular-nums">
+                                      <p className="mt-1.5 text-xs text-zinc-400">{alert.reason}</p>
+                                      <p className="mt-1 font-mono text-[11px] text-zinc-500 tabular-nums">
                                         IP {alert.ip_address} · Invoice {alert.invoice_id} · {formatRelativeTime(alert.created_at)}
                                       </p>
                                     </div>
 
                                     <div className="shrink-0">
                                       {alreadyBlocked ? (
-                                        <span className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-slate-100 px-3 text-xs font-semibold text-slate-500">
+                                        <span className="inline-flex min-h-[34px] items-center gap-1 rounded-full bg-white/[0.06] px-3 text-xs font-semibold text-zinc-400 ring-1 ring-white/10">
                                           <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                                           <span>Blacklisted</span>
                                         </span>
@@ -1934,7 +1940,7 @@ export default function AdminWorkspaceClient() {
                                               `Flagged repeated attempt from IP ${alert.ip_address}`
                                             )
                                           }
-                                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 transition-all hover:bg-rose-100 active:scale-[0.98] whitespace-nowrap"
+                                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/15 px-3 text-xs font-semibold text-rose-300 transition-all hover:bg-rose-500/25 active:scale-[0.98] whitespace-nowrap"
                                         >
                                           <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                                           <span>Block TrxID</span>
@@ -1957,22 +1963,22 @@ export default function AdminWorkspaceClient() {
                       {/* 1. Site Branding: Logo, Favicon, Name, Tagline & Optional Domain Override */}
                       <ScrollReveal>
                         <section className={`${ADMIN_CARD_CLASS} p-5`}>
-                          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200/80 pb-4">
+                          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 pb-4">
                             <div>
                               <div className="flex flex-wrap items-center gap-2">
-                                <h2 className="font-display text-base font-bold text-slate-900">
+                                <h2 className="font-display text-base font-bold text-white">
                                   Site Branding
                                 </h2>
-                                <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-700 ring-1 ring-indigo-200/70">
+                                <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-300 ring-1 ring-indigo-500/25">
                                   White-Label
                                 </span>
                               </div>
-                              <p className="mt-0.5 text-xs text-slate-500">
+                              <p className="mt-0.5 text-xs text-zinc-400">
                                 Customize your site name, tagline, logo, and browser favicon across headers, sidebars, checkout pages, and footers.
                               </p>
                             </div>
-                            <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600">
-                              <Globe className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-zinc-300">
+                              <Globe className="h-3.5 w-3.5 text-indigo-400" aria-hidden="true" />
                               <span className="truncate max-w-[200px] font-mono">
                                 {(siteUrl.trim().replace(/\/+$/, '') || resolvedOrigin || 'Auto-detected')}
                               </span>
@@ -1982,7 +1988,7 @@ export default function AdminWorkspaceClient() {
                           <form onSubmit={handleSaveBranding} className="mt-5 space-y-5">
                             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                               <div>
-                                <label htmlFor="brand-site-name" className="block text-xs font-medium text-slate-700">
+                                <label htmlFor="brand-site-name" className="block text-xs font-medium text-zinc-300">
                                   Site Name
                                 </label>
                                 <input
@@ -1993,12 +1999,12 @@ export default function AdminWorkspaceClient() {
                                   value={siteName}
                                   onChange={(e) => setSiteName(e.target.value)}
                                   placeholder="TakaPulse"
-                                  className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                                  className="mt-1 block w-full min-h-[44px] rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                                 />
                               </div>
 
                               <div>
-                                <label htmlFor="brand-site-tagline" className="block text-xs font-medium text-slate-700">
+                                <label htmlFor="brand-site-tagline" className="block text-xs font-medium text-zinc-300">
                                   Tagline
                                 </label>
                                 <input
@@ -2008,13 +2014,13 @@ export default function AdminWorkspaceClient() {
                                   value={siteTagline}
                                   onChange={(e) => setSiteTagline(e.target.value)}
                                   placeholder="Personal Payment Gateway & SMS Auto-Verifier"
-                                  className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                                  className="mt-1 block w-full min-h-[44px] rounded-xl border border-white/10 bg-white/[0.04] px-3 text-sm text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                                 />
                               </div>
                             </div>
 
                             <div>
-                              <label htmlFor="brand-site-url" className="block text-xs font-medium text-slate-700">
+                              <label htmlFor="brand-site-url" className="block text-xs font-medium text-zinc-300">
                                 Custom Domain Override (Optional)
                               </label>
                               <input
@@ -2023,9 +2029,9 @@ export default function AdminWorkspaceClient() {
                                 value={siteUrl}
                                 onChange={(e) => setSiteUrl(e.target.value)}
                                 placeholder="Leave blank to auto-detect live domain"
-                                className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-xs text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                                className="mt-1 block w-full min-h-[44px] rounded-xl border border-white/10 bg-white/[0.04] px-3 font-mono text-xs text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                               />
-                              <p className="mt-1 text-[11px] text-slate-500">
+                              <p className="mt-1 text-[11px] text-zinc-500">
                                 Leave empty to detect your active site domain automatically for API docs, webhooks, and Google callback links.
                               </p>
                             </div>
@@ -2033,15 +2039,15 @@ export default function AdminWorkspaceClient() {
                             {/* Logo & Favicon Upload Grid */}
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                               {/* Site Logo Upload */}
-                              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+                              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
                                 <div className="flex items-start justify-between gap-3">
                                   <div className="min-w-0">
-                                    <p className="text-xs font-semibold text-slate-900">Site Logo</p>
-                                    <p className="mt-0.5 text-[11px] text-slate-500">
+                                    <p className="text-xs font-semibold text-white">Site Logo</p>
+                                    <p className="mt-0.5 text-[11px] text-zinc-400">
                                       PNG, JPG, SVG, or WebP (max 1.5 MB). Shown in Header, Sidebar, Checkout &amp; Footer.
                                     </p>
                                   </div>
-                                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-1">
+                                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-white/[0.06] p-1">
                                     {logoUrl ? (
                                       // eslint-disable-next-line @next/next/no-img-element
                                       <img
@@ -2051,13 +2057,13 @@ export default function AdminWorkspaceClient() {
                                         className="h-full w-full object-contain"
                                       />
                                     ) : (
-                                      <ImageIcon className="h-5 w-5 text-slate-400" aria-hidden="true" />
+                                      <ImageIcon className="h-5 w-5 text-zinc-500" aria-hidden="true" />
                                     )}
                                   </div>
                                 </div>
 
                                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                                  <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 active:scale-[0.98]">
+                                  <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/15 px-3 text-xs font-semibold text-indigo-300 transition-colors hover:bg-indigo-500/25 active:scale-[0.98]">
                                     {uploadingAsset === 'logo' ? (
                                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                                     ) : (
@@ -2082,7 +2088,7 @@ export default function AdminWorkspaceClient() {
                                       type="button"
                                       disabled={uploadingAsset !== null}
                                       onClick={() => handleRemoveBrandAsset('logo')}
-                                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-rose-700 hover:bg-rose-50 active:scale-[0.98]"
+                                      className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-rose-300 hover:border-rose-500/30 hover:bg-rose-500/15 active:scale-[0.98]"
                                     >
                                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                       <span>Remove</span>
@@ -2092,15 +2098,15 @@ export default function AdminWorkspaceClient() {
                               </div>
 
                               {/* Favicon Upload */}
-                              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4">
+                              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
                                 <div className="flex items-start justify-between gap-3">
                                   <div className="min-w-0">
-                                    <p className="text-xs font-semibold text-slate-900">Browser Favicon</p>
-                                    <p className="mt-0.5 text-[11px] text-slate-500">
+                                    <p className="text-xs font-semibold text-white">Browser Favicon</p>
+                                    <p className="mt-0.5 text-[11px] text-zinc-400">
                                       PNG, ICO, or SVG (max 512 KB). Automatically applied to browser tabs.
                                     </p>
                                   </div>
-                                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-2">
+                                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-white/[0.06] p-2">
                                     {faviconUrl ? (
                                       // eslint-disable-next-line @next/next/no-img-element
                                       <img
@@ -2110,13 +2116,13 @@ export default function AdminWorkspaceClient() {
                                         className="h-7 w-7 object-contain"
                                       />
                                     ) : (
-                                      <Globe className="h-5 w-5 text-slate-400" aria-hidden="true" />
+                                      <Globe className="h-5 w-5 text-zinc-500" aria-hidden="true" />
                                     )}
                                   </div>
                                 </div>
 
                                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                                  <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 active:scale-[0.98]">
+                                  <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl border border-indigo-500/30 bg-indigo-500/15 px-3 text-xs font-semibold text-indigo-300 transition-colors hover:bg-indigo-500/25 active:scale-[0.98]">
                                     {uploadingAsset === 'favicon' ? (
                                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                                     ) : (
@@ -2141,7 +2147,7 @@ export default function AdminWorkspaceClient() {
                                       type="button"
                                       disabled={uploadingAsset !== null}
                                       onClick={() => handleRemoveBrandAsset('favicon')}
-                                      className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-rose-700 hover:bg-rose-50 active:scale-[0.98]"
+                                      className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-medium text-rose-300 hover:border-rose-500/30 hover:bg-rose-500/15 active:scale-[0.98]"
                                     >
                                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                       <span>Remove</span>
@@ -2155,7 +2161,7 @@ export default function AdminWorkspaceClient() {
                               <button
                                 type="submit"
                                 disabled={savingBranding}
-                                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 text-xs font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-5 text-xs font-semibold text-white shadow-md shadow-indigo-500/25 transition-all hover:from-indigo-400 hover:to-violet-500 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
                               >
                                 <Save className="h-4 w-4" aria-hidden="true" />
                                 <span>{savingBranding ? 'Saving...' : 'Save Site Branding'}</span>
@@ -2168,23 +2174,23 @@ export default function AdminWorkspaceClient() {
                       {/* 2. Google Login (OAuth 2.0) Settings */}
                       <ScrollReveal delayMs={40}>
                         <section className={`${ADMIN_CARD_CLASS} p-5`}>
-                          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200/80 pb-4">
+                          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-4">
                             <div>
                               <div className="flex flex-wrap items-center gap-2">
-                                <h2 className="font-display text-base font-bold text-slate-900">
+                                <h2 className="font-display text-base font-bold text-white">
                                   Google Login
                                 </h2>
                                 <span
-                                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ${
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ${
                                     googleAuthEnabled
-                                      ? 'bg-emerald-50 text-emerald-700 ring-emerald-200/70'
-                                      : 'bg-slate-100 text-slate-600 ring-slate-200/80'
+                                      ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/25'
+                                      : 'bg-white/[0.06] text-zinc-400 ring-white/10'
                                   }`}
                                 >
                                   {googleAuthEnabled ? 'Enabled' : 'Disabled'}
                                 </span>
                               </div>
-                              <p className="mt-0.5 text-xs text-slate-500">
+                              <p className="mt-0.5 text-xs text-zinc-400">
                                 Let merchants sign in or create accounts with 1 click using Google. Credentials are encrypted at rest.
                               </p>
                             </div>
@@ -2195,8 +2201,8 @@ export default function AdminWorkspaceClient() {
                               aria-checked={googleAuthEnabled}
                               aria-label="Enable or disable Google Login"
                               onClick={() => setGoogleAuthEnabled((prev) => !prev)}
-                              className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 ${
-                                googleAuthEnabled ? 'bg-indigo-600' : 'bg-slate-200'
+                              className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:ring-offset-[#09090b] ${
+                                googleAuthEnabled ? 'bg-indigo-500' : 'bg-white/15'
                               }`}
                             >
                               <span
@@ -2210,13 +2216,13 @@ export default function AdminWorkspaceClient() {
 
                           <form onSubmit={handleSaveGoogleAuth} className="mt-5 space-y-4">
                             {/* Auto-detected Authorized Redirect URI */}
-                            <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-3.5">
+                            <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/10 p-3.5">
                               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                                 <div className="min-w-0">
-                                  <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-700">
+                                  <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-300">
                                     Authorized Redirect URI (Auto-Detected)
                                   </p>
-                                  <p className="mt-0.5 break-all font-mono text-xs font-medium text-slate-900">
+                                  <p className="mt-0.5 break-all font-mono text-xs font-medium text-white">
                                     {`${(siteUrl.trim().replace(/\/+$/, '') || resolvedOrigin)}/api/auth/google/callback`}
                                   </p>
                                 </div>
@@ -2230,7 +2236,7 @@ export default function AdminWorkspaceClient() {
 
                             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                               <div>
-                                <label htmlFor="google-client-id" className="block text-xs font-medium text-slate-700">
+                                <label htmlFor="google-client-id" className="block text-xs font-medium text-zinc-300">
                                   Google Client ID
                                 </label>
                                 <input
@@ -2239,17 +2245,17 @@ export default function AdminWorkspaceClient() {
                                   value={googleClientId}
                                   onChange={(e) => setGoogleClientId(e.target.value)}
                                   placeholder="1234567890-xxxx.apps.googleusercontent.com"
-                                  className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-xs text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                                  className="mt-1 block w-full min-h-[44px] rounded-xl border border-white/10 bg-white/[0.04] px-3 font-mono text-xs text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                                 />
                               </div>
 
                               <div>
                                 <div className="flex items-center justify-between gap-2">
-                                  <label htmlFor="google-client-secret" className="block text-xs font-medium text-slate-700">
+                                  <label htmlFor="google-client-secret" className="block text-xs font-medium text-zinc-300">
                                     Google Client Secret
                                   </label>
                                   {data.settings?.google_client_secret_configured ? (
-                                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-500/25">
                                       <KeyRound className="h-2.5 w-2.5" aria-hidden="true" />
                                       <span>Encrypted &amp; Saved</span>
                                     </span>
@@ -2266,13 +2272,13 @@ export default function AdminWorkspaceClient() {
                                         ? '•••••••••••••••• (enter new secret to replace)'
                                         : 'GOCSPX-...'
                                     }
-                                    className="block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white pl-3 pr-10 font-mono text-xs text-slate-900 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                                    className="block w-full min-h-[44px] rounded-xl border border-white/10 bg-white/[0.04] pl-3 pr-10 font-mono text-xs text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
                                   />
                                   <button
                                     type="button"
                                     onClick={() => setShowGoogleSecret((v) => !v)}
                                     aria-label={showGoogleSecret ? 'Hide secret' : 'Show secret'}
-                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:bg-white/[0.08] hover:text-white"
                                   >
                                     {showGoogleSecret ? (
                                       <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -2286,7 +2292,7 @@ export default function AdminWorkspaceClient() {
 
                             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                               <div className="flex items-center gap-3">
-                                <p className="text-[11px] text-slate-500">
+                                <p className="text-[11px] text-zinc-500">
                                   The saved secret is never shown again after saving.
                                 </p>
                                 {data.settings?.google_client_secret_configured ? (
@@ -2294,7 +2300,7 @@ export default function AdminWorkspaceClient() {
                                     type="button"
                                     disabled={savingGoogleAuth}
                                     onClick={handleClearGoogleSecret}
-                                    className="text-[11px] font-semibold text-rose-700 hover:underline"
+                                    className="text-[11px] font-semibold text-rose-400 hover:text-rose-300 hover:underline"
                                   >
                                     Clear Secret
                                   </button>
@@ -2304,7 +2310,7 @@ export default function AdminWorkspaceClient() {
                               <button
                                 type="submit"
                                 disabled={savingGoogleAuth}
-                                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 text-xs font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-5 text-xs font-semibold text-white shadow-md shadow-indigo-500/25 transition-all hover:from-indigo-400 hover:to-violet-500 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
                               >
                                 <Save className="h-4 w-4" aria-hidden="true" />
                                 <span>{savingGoogleAuth ? 'Saving...' : 'Save Google Login'}</span>
@@ -2317,28 +2323,28 @@ export default function AdminWorkspaceClient() {
                       {/* 3. USDT BEP20 Settings */}
                       <ScrollReveal delayMs={80}>
                         <section className={`${ADMIN_CARD_CLASS} p-5`}>
-                          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200/80 pb-4">
+                          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 pb-4">
                             <div>
                               <div className="flex flex-wrap items-center gap-2">
-                                <h2 className="font-display text-base font-bold text-slate-900">
+                                <h2 className="font-display text-base font-bold text-white">
                                   USDT ({USDT_BEP20_NETWORK}) Settings
                                 </h2>
-                                <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200/70">
+                                <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300 ring-1 ring-emerald-500/25">
                                   No API Key Required
                                 </span>
                               </div>
-                              <p className="mt-0.5 text-xs text-slate-500">
+                              <p className="mt-0.5 text-xs text-zinc-400">
                                 Configure your receiving BEP20 wallet address and optional public lookup URL for automatic USDT transfer verification.
                               </p>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
                               {updateInfo?.current_version ? (
-                                <span className="inline-flex items-center rounded-full border border-indigo-200/80 bg-indigo-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-indigo-700 tabular-nums">
+                                <span className="inline-flex items-center rounded-full border border-indigo-500/25 bg-indigo-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-indigo-300 tabular-nums">
                                   v{updateInfo.current_version}
                                 </span>
                               ) : null}
-                              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-slate-700 tabular-nums">
-                                <Coins className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 font-mono text-[11px] font-semibold text-zinc-200 tabular-nums">
+                                <Coins className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
                                 <span>{data.totals.used_bep20_count} Verified</span>
                               </span>
                             </div>
@@ -2347,7 +2353,7 @@ export default function AdminWorkspaceClient() {
                           <form onSubmit={handleSaveSettings} className="mt-5 space-y-4">
                             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
                               <div className="lg:col-span-8">
-                                <label htmlFor="bep20-wallet" className="block text-xs font-medium text-slate-700">
+                                <label htmlFor="bep20-wallet" className="block text-xs font-medium text-zinc-300">
                                   BEP20 Receiving Wallet Address
                                 </label>
                                 <input
@@ -2357,15 +2363,15 @@ export default function AdminWorkspaceClient() {
                                   value={bep20Wallet}
                                   onChange={(e) => setBep20Wallet(e.target.value)}
                                   placeholder="0x..."
-                                  className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                                  className="mt-1 block w-full min-h-[44px] rounded-xl border border-white/10 bg-white/[0.04] px-3 font-mono text-sm text-white placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
                                 />
-                                <p className="mt-1 text-[11px] text-slate-500">
+                                <p className="mt-1 text-[11px] text-zinc-500">
                                   Every USDT BEP20 invoice verifies incoming transfers match this exact receiver address on BSC.
                                 </p>
                               </div>
 
                               <div className="lg:col-span-4">
-                                <label htmlFor="usdt-bdt-rate" className="block text-xs font-medium text-slate-700">
+                                <label htmlFor="usdt-bdt-rate" className="block text-xs font-medium text-zinc-300">
                                   USDT → BDT Reference Rate
                                 </label>
                                 <input
@@ -2376,16 +2382,16 @@ export default function AdminWorkspaceClient() {
                                   required
                                   value={usdtBdtRate}
                                   onChange={(e) => setUsdtBdtRate(e.target.value)}
-                                  className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-sm text-slate-900 tabular-nums focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                                  className="mt-1 block w-full min-h-[44px] rounded-xl border border-white/10 bg-white/[0.04] px-3 font-mono text-sm text-white tabular-nums focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
                                 />
-                                <p className="mt-1 text-[11px] text-slate-500">
+                                <p className="mt-1 text-[11px] text-zinc-500">
                                   Used to display BDT equivalents alongside USDT totals.
                                 </p>
                               </div>
                             </div>
 
                             <div>
-                              <label htmlFor="bep20-api-url" className="block text-xs font-medium text-slate-700">
+                              <label htmlFor="bep20-api-url" className="block text-xs font-medium text-zinc-300">
                                 Custom BSC Verification URL (Optional)
                               </label>
                               <input
@@ -2394,19 +2400,19 @@ export default function AdminWorkspaceClient() {
                                 value={bep20ApiUrl}
                                 onChange={(e) => setBep20ApiUrl(e.target.value)}
                                 placeholder="Leave blank to use automatic public lookup"
-                                className="mt-1 block w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 font-mono text-xs text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                                className="mt-1 block w-full min-h-[44px] rounded-xl border border-white/10 bg-white/[0.04] px-3 font-mono text-xs text-white placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/25"
                               />
-                              <p className="mt-1 text-[11px] text-slate-500">
+                              <p className="mt-1 text-[11px] text-zinc-500">
                                 Supports public BSC explorer lookup or compatible node URLs. Leave empty for built-in zero-key fallback.
                               </p>
                             </div>
 
-                            <div className="flex flex-col gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex flex-col gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3.5 sm:flex-row sm:items-center sm:justify-between">
                               <div className="min-w-0">
-                                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                                <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">
                                   Official USDT BEP20 Contract
                                 </p>
-                                <p className="mt-0.5 truncate font-mono text-xs text-slate-800">
+                                <p className="mt-0.5 truncate font-mono text-xs text-zinc-200">
                                   {USDT_BEP20_CONTRACT}
                                 </p>
                               </div>
@@ -2418,7 +2424,7 @@ export default function AdminWorkspaceClient() {
                             </div>
 
                             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                              <p className="text-[11px] text-slate-500">
+                              <p className="text-[11px] text-zinc-500">
                                 {data.settings?.updated_at
                                   ? `Last updated ${formatRelativeTime(data.settings.updated_at)}`
                                   : 'Default settings active'}
@@ -2426,7 +2432,7 @@ export default function AdminWorkspaceClient() {
                               <button
                                 type="submit"
                                 disabled={savingSettings}
-                                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 text-xs font-semibold text-white shadow-sm shadow-emerald-600/20 transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 px-5 text-xs font-semibold text-white shadow-md shadow-emerald-500/25 transition-all hover:from-emerald-400 hover:to-teal-500 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
                               >
                                 <Save className="h-4 w-4" aria-hidden="true" />
                                 <span>{savingSettings ? 'Saving...' : 'Save Settings'}</span>
@@ -2438,34 +2444,34 @@ export default function AdminWorkspaceClient() {
 
                       <ScrollReveal delayMs={60}>
                         <section className={`${ADMIN_CARD_CLASS} overflow-hidden`}>
-                          <div className="border-b border-slate-200/80 p-5">
+                          <div className="border-b border-white/10 p-5">
                             <div className="flex flex-wrap items-center gap-2">
-                              <h2 className="font-display text-base font-bold text-slate-900">
+                              <h2 className="font-display text-base font-bold text-white">
                                 Verified BEP20 Transaction Registry
                               </h2>
-                              <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-700 ring-1 ring-indigo-200/70">
+                              <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-300 ring-1 ring-indigo-500/25">
                                 Duplicate Lock
                               </span>
                             </div>
-                            <p className="mt-0.5 text-xs text-slate-500">
+                            <p className="mt-0.5 text-xs text-zinc-400">
                               Every confirmed transaction hash is permanently recorded here so it can never be reused across invoices.
                             </p>
                           </div>
 
                           {(data.used_bep20_txs ?? []).length === 0 ? (
                             <div className="p-8 text-center">
-                              <Coins className="mx-auto h-7 w-7 text-emerald-600" aria-hidden="true" />
-                              <p className="mt-2 text-sm font-medium text-slate-800">
+                              <Coins className="mx-auto h-7 w-7 text-emerald-400" aria-hidden="true" />
+                              <p className="mt-2 text-sm font-medium text-white">
                                 No verified BEP20 transactions yet
                               </p>
-                              <p className="mt-1 text-xs text-slate-500">
+                              <p className="mt-1 text-xs text-zinc-400">
                                 Confirmed USDT transaction hashes will appear here automatically after verification.
                               </p>
                             </div>
                           ) : (
                             <div className="overflow-x-auto">
                               <table className="w-full text-left text-xs">
-                                <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                                <thead className="border-b border-white/10 bg-white/[0.04] text-zinc-400">
                                   <tr>
                                     <th className="px-5 py-3 font-semibold">Transaction Hash</th>
                                     <th className="px-5 py-3 font-semibold">Invoice</th>
@@ -2474,12 +2480,12 @@ export default function AdminWorkspaceClient() {
                                     <th className="px-5 py-3 font-semibold text-right">Verified</th>
                                   </tr>
                                 </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                <tbody className="divide-y divide-white/[0.06]">
                                   {(data.used_bep20_txs ?? []).map((tx) => (
-                                    <tr key={tx.tx_hash} className="transition-colors hover:bg-slate-50/70">
+                                    <tr key={tx.tx_hash} className="transition-colors hover:bg-white/[0.03]">
                                       <td className="px-5 py-3.5">
                                         <div className="flex items-center gap-2">
-                                          <span className="font-mono font-semibold text-slate-900">
+                                          <span className="font-mono font-semibold text-white">
                                             {tx.tx_hash.slice(0, 12)}...{tx.tx_hash.slice(-8)}
                                           </span>
                                           <CopyButton
@@ -2491,16 +2497,16 @@ export default function AdminWorkspaceClient() {
                                           />
                                         </div>
                                       </td>
-                                      <td className="px-5 py-3.5 font-mono text-slate-700">
+                                      <td className="px-5 py-3.5 font-mono text-zinc-300">
                                         {tx.invoice_id}
                                       </td>
-                                      <td className="px-5 py-3.5 text-right font-mono font-semibold text-emerald-700 tabular-nums">
+                                      <td className="px-5 py-3.5 text-right font-mono font-semibold text-emerald-400 tabular-nums">
                                         {formatUsdt(tx.amount_usdt)}
                                       </td>
-                                      <td className="px-5 py-3.5 font-mono text-slate-500">
+                                      <td className="px-5 py-3.5 font-mono text-zinc-400">
                                         {tx.sender ? `${tx.sender.slice(0, 8)}...${tx.sender.slice(-6)}` : '—'}
                                       </td>
-                                      <td className="px-5 py-3.5 text-right font-mono text-slate-500 tabular-nums">
+                                      <td className="px-5 py-3.5 text-right font-mono text-zinc-400 tabular-nums">
                                         {formatRelativeTime(tx.verified_at)}
                                       </td>
                                     </tr>
@@ -2516,8 +2522,8 @@ export default function AdminWorkspaceClient() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  <div className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-                  <div className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+                  <div className="h-24 animate-pulse rounded-2xl border border-white/10 bg-white/[0.04]" />
+                  <div className="h-64 animate-pulse rounded-2xl border border-white/10 bg-white/[0.04]" />
                 </div>
               )}
             </PageTransition>
@@ -2528,7 +2534,7 @@ export default function AdminWorkspaceClient() {
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Mobile admin navigation"
-        className="fixed bottom-0 left-0 right-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur-md md:hidden"
+        className="fixed bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-[#0c0e16]/95 backdrop-blur-md md:hidden"
       >
         <div className="grid h-14 grid-cols-5 items-center">
           {ADMIN_NAV.map((item) => {
@@ -2539,8 +2545,8 @@ export default function AdminWorkspaceClient() {
                 key={item.id}
                 type="button"
                 onClick={() => handleSelectTab(item.id)}
-                className={`flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-medium ${
-                  active ? 'text-indigo-700 font-semibold' : 'text-slate-500'
+                className={`flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+                  active ? 'text-indigo-400 font-semibold' : 'text-zinc-500 hover:text-zinc-300'
                 }`}
               >
                 <Icon className="h-4 w-4" aria-hidden="true" />
