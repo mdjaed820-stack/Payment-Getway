@@ -7,6 +7,7 @@ import {
   Battery,
   CheckCircle2,
   Coins,
+  CreditCard,
   Eye,
   EyeOff,
   Globe,
@@ -35,6 +36,7 @@ import {
   Wifi,
   WifiOff,
   X,
+  Zap,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
@@ -50,6 +52,7 @@ import { formatUsdt, isValidBep20Address, USDT_BEP20_CONTRACT, USDT_BEP20_NETWOR
 import { formatBdt, formatRelativeTime, PROVIDER_META } from '@/lib/sms-parser';
 import type {
   AdminOverviewResponse,
+  AdminPaymentSettingsPayload,
   AdminUpdateStatusResponse,
   BlacklistEntryType,
   DeviceStatus,
@@ -120,6 +123,21 @@ export default function AdminWorkspaceClient() {
   const [showGoogleSecret, setShowGoogleSecret] = useState(false);
   const [savingGoogleAuth, setSavingGoogleAuth] = useState(false);
 
+  const [takapulseEnabled, setTakapulseEnabled] = useState(false);
+  const [takapulseBaseUrl, setTakapulseBaseUrl] = useState('');
+  const [takapulseBrandKey, setTakapulseBrandKey] = useState('');
+  const [hasTakapulseBrandKey, setHasTakapulseBrandKey] = useState(false);
+  const [showTakapulseBrandKey, setShowTakapulseBrandKey] = useState(false);
+  const [manualBkashEnabled, setManualBkashEnabled] = useState(true);
+  const [manualBkashNumber, setManualBkashNumber] = useState('');
+  const [manualNagadEnabled, setManualNagadEnabled] = useState(true);
+  const [manualNagadNumber, setManualNagadNumber] = useState('');
+  const [manualRocketEnabled, setManualRocketEnabled] = useState(true);
+  const [manualRocketNumber, setManualRocketNumber] = useState('');
+  const [paymentSettingsUpdatedAt, setPaymentSettingsUpdatedAt] = useState('');
+  const [savingPaymentGateways, setSavingPaymentGateways] = useState(false);
+  const [paymentToast, setPaymentToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
   const [updateInfo, setUpdateInfo] = useState<AdminUpdateStatusResponse | null>(null);
   const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
   const [updateState, setUpdateState] = useState<'idle' | 'updating' | 'started' | 'error'>('idle');
@@ -180,6 +198,32 @@ export default function AdminWorkspaceClient() {
     }
   }, []);
 
+  const loadPaymentSettings = useCallback(async (bearer: string) => {
+    try {
+      const res = await fetch('/api/admin/payment-settings', {
+        headers: { Authorization: `Bearer ${bearer}` },
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const json = (await res.json()) as { ok: boolean; settings?: AdminPaymentSettingsPayload };
+      if (json.ok && json.settings) {
+        const s = json.settings;
+        setTakapulseEnabled(Boolean(s.takapulse_enabled));
+        setTakapulseBaseUrl(s.takapulse_base_url || '');
+        setHasTakapulseBrandKey(Boolean(s.has_brand_key));
+        setManualBkashEnabled(Boolean(s.manual_bkash_enabled));
+        setManualBkashNumber(s.manual_bkash_number || '');
+        setManualNagadEnabled(Boolean(s.manual_nagad_enabled));
+        setManualNagadNumber(s.manual_nagad_number || '');
+        setManualRocketEnabled(Boolean(s.manual_rocket_enabled));
+        setManualRocketNumber(s.manual_rocket_number || '');
+        setPaymentSettingsUpdatedAt(s.updated_at || '');
+      }
+    } catch {
+      // Non-fatal: overview remains functional
+    }
+  }, []);
+
   useEffect(() => {
     fetchAuthStatus();
   }, [fetchAuthStatus]);
@@ -188,13 +232,14 @@ export default function AdminWorkspaceClient() {
     if (token) {
       loadAdminOverview(token);
       checkForUpdates(token);
+      loadPaymentSettings(token);
     } else {
       setUpdateInfo(null);
       setUpdateBannerDismissed(false);
       setUpdateState('idle');
       setUpdateFeedback('');
     }
-  }, [token, loadAdminOverview, checkForUpdates]);
+  }, [token, loadAdminOverview, checkForUpdates, loadPaymentSettings]);
 
   const settingsWallet = data?.settings?.bep20_wallet_address ?? '';
   const settingsApiUrl = data?.settings?.bep20_api_url ?? '';
@@ -712,6 +757,111 @@ export default function AdminWorkspaceClient() {
     } finally {
       setSavingGoogleAuth(false);
     }
+  }
+
+  async function submitPaymentGatewaySettings(options?: {
+    clearBrandKey?: boolean;
+    successMessage?: string;
+  }) {
+    if (!token) return;
+    setActionMsg(null);
+    setPaymentToast(null);
+
+    const normalizedUrl = takapulseBaseUrl.trim().replace(/\/+$/, '');
+    const trimmedKey = takapulseBrandKey.trim();
+    const clearKey = Boolean(options?.clearBrandKey);
+    const effectiveEnabled = clearKey ? false : takapulseEnabled;
+
+    if (effectiveEnabled && !normalizedUrl) {
+      const msg = 'Enter your TakaPulse App Base URL before enabling TakaPulse.';
+      setPaymentToast({ type: 'err', text: msg });
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (effectiveEnabled && !trimmedKey && !hasTakapulseBrandKey) {
+      const msg = 'Enter your Brand Key before enabling TakaPulse.';
+      setPaymentToast({ type: 'err', text: msg });
+      showToast(msg, 'error');
+      return;
+    }
+
+    setSavingPaymentGateways(true);
+    try {
+      const payload: Record<string, unknown> = {
+        takapulse_enabled: effectiveEnabled,
+        takapulse_base_url: normalizedUrl,
+        manual_bkash_enabled: manualBkashEnabled,
+        manual_bkash_number: manualBkashNumber.trim(),
+        manual_nagad_enabled: manualNagadEnabled,
+        manual_nagad_number: manualNagadNumber.trim(),
+        manual_rocket_enabled: manualRocketEnabled,
+        manual_rocket_number: manualRocketNumber.trim(),
+      };
+      if (clearKey) {
+        payload.clear_takapulse_brand_key = true;
+      } else if (trimmedKey) {
+        payload.takapulse_brand_key = trimmedKey;
+      }
+
+      const res = await fetch('/api/admin/payment-settings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json()) as {
+        ok: boolean;
+        error?: string;
+        settings?: AdminPaymentSettingsPayload;
+      };
+
+      if (!res.ok || !json.ok || !json.settings) {
+        const msg = json.error || 'Could not save payment gateway settings.';
+        setPaymentToast({ type: 'err', text: msg });
+        showToast(msg, 'error');
+        return;
+      }
+
+      const saved = json.settings;
+      setTakapulseEnabled(Boolean(saved.takapulse_enabled));
+      setTakapulseBaseUrl(saved.takapulse_base_url || '');
+      setTakapulseBrandKey('');
+      setHasTakapulseBrandKey(Boolean(saved.has_brand_key));
+      setManualBkashEnabled(Boolean(saved.manual_bkash_enabled));
+      setManualBkashNumber(saved.manual_bkash_number || '');
+      setManualNagadEnabled(Boolean(saved.manual_nagad_enabled));
+      setManualNagadNumber(saved.manual_nagad_number || '');
+      setManualRocketEnabled(Boolean(saved.manual_rocket_enabled));
+      setManualRocketNumber(saved.manual_rocket_number || '');
+      setPaymentSettingsUpdatedAt(saved.updated_at || '');
+
+      const msg = options?.successMessage || 'Payment gateway settings saved successfully.';
+      setPaymentToast({ type: 'ok', text: msg });
+      showToast(msg, 'success');
+    } catch {
+      const msg = 'Network error saving payment gateway settings.';
+      setPaymentToast({ type: 'err', text: msg });
+      showToast(msg, 'error');
+    } finally {
+      setSavingPaymentGateways(false);
+    }
+  }
+
+  async function handleSaveTakaPulseGateway(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    await submitPaymentGatewaySettings({
+      successMessage: 'TakaPulse gateway settings saved.',
+    });
+  }
+
+  async function handleSaveManualMethods(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    await submitPaymentGatewaySettings({
+      successMessage: 'Manual mobile banking fallback methods saved.',
+    });
   }
 
   function handleSelectTab(tab: AdminTab) {
@@ -1957,11 +2107,382 @@ export default function AdminWorkspaceClient() {
                     </div>
                   ) : null}
 
-                  {/* TAB 5: Site Branding, Google Login & USDT BEP20 Settings */}
+                  {/* TAB 5: Payment Gateways, Site Branding, Google Login & USDT BEP20 Settings */}
                   {activeTab === 'settings' ? (
                     <div className="space-y-6">
-                      {/* 1. Site Branding: Logo, Favicon, Name, Tagline & Optional Domain Override */}
+                      {/* 0. Payment Gateways: TakaPulse Auto Gateway & Manual Mobile Banking Fallback */}
                       <ScrollReveal>
+                        <section className="space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <CreditCard className="h-4 w-4 text-indigo-400" aria-hidden="true" />
+                                <h2 className="font-display text-base font-bold text-white">
+                                  Payment Gateways
+                                </h2>
+                                <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-indigo-300 ring-1 ring-indigo-500/25">
+                                  Dynamic Checkout
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-xs text-zinc-400">
+                                Configure automated TakaPulse checkout and optional manual bKash, Nagad, or Rocket fallback numbers.
+                              </p>
+                            </div>
+                            {paymentSettingsUpdatedAt ? (
+                              <span className="text-[11px] text-zinc-500">
+                                Updated {formatRelativeTime(paymentSettingsUpdatedAt)}
+                              </span>
+                            ) : null}
+                          </div>
+
+                          {paymentToast ? (
+                            <div
+                              role="status"
+                              className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                                paymentToast.type === 'ok'
+                                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                                  : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+                              }`}
+                            >
+                              <span className="flex items-center gap-2">
+                                {paymentToast.type === 'ok' ? (
+                                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+                                ) : (
+                                  <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+                                )}
+                                <span>{paymentToast.text}</span>
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setPaymentToast(null)}
+                                aria-label="Dismiss notification"
+                                className="rounded p-0.5 opacity-75 hover:opacity-100"
+                              >
+                                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
+                          ) : null}
+
+                          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                            {/* TakaPulse Auto Gateway Card */}
+                            <div className={`${ADMIN_CARD_CLASS} p-5`}>
+                              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/10 pb-4">
+                                <div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/30">
+                                      <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                                    </span>
+                                    <h3 className="font-display text-sm font-bold text-white">
+                                      TakaPulse Auto Gateway
+                                    </h3>
+                                    <span
+                                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1 ${
+                                        takapulseEnabled
+                                          ? 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/25'
+                                          : 'bg-white/[0.06] text-zinc-400 ring-white/10'
+                                      }`}
+                                    >
+                                      {takapulseEnabled ? 'Enabled' : 'Disabled'}
+                                    </span>
+                                  </div>
+                                  <p className="mt-1 text-xs text-zinc-400">
+                                    Connect your self-hosted TakaPulse payment gateway URL and Brand Key for instant automated verification.
+                                  </p>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  role="switch"
+                                  aria-checked={takapulseEnabled}
+                                  aria-label="Enable or disable TakaPulse Auto Gateway"
+                                  onClick={() => setTakapulseEnabled((prev) => !prev)}
+                                  className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:ring-offset-[#09090b] ${
+                                    takapulseEnabled ? 'bg-indigo-500' : 'bg-white/15'
+                                  }`}
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition-transform ${
+                                      takapulseEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                                    }`}
+                                  />
+                                </button>
+                              </div>
+
+                              <form onSubmit={handleSaveTakaPulseGateway} className="mt-4 space-y-4">
+                                <div>
+                                  <label htmlFor="takapulse-base-url" className="block text-xs font-medium text-zinc-300">
+                                    App Base URL
+                                  </label>
+                                  <input
+                                    id="takapulse-base-url"
+                                    type="url"
+                                    value={takapulseBaseUrl}
+                                    onChange={(e) => setTakapulseBaseUrl(e.target.value)}
+                                    onBlur={() => setTakapulseBaseUrl((v) => v.trim().replace(/\/+$/, ''))}
+                                    placeholder="https://pay.yourdomain.com"
+                                    className="mt-1 block w-full min-h-[44px] rounded-xl border border-white/10 bg-white/[0.04] px-3 font-mono text-xs text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+                                  />
+                                  <p className="mt-1 text-[11px] text-zinc-500">
+                                    Normalized automatically with no trailing slash.
+                                  </p>
+                                </div>
+
+                                <div>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <label htmlFor="takapulse-brand-key" className="block text-xs font-medium text-zinc-300">
+                                      Brand Key
+                                    </label>
+                                    {hasTakapulseBrandKey ? (
+                                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-500/25">
+                                        <KeyRound className="h-2.5 w-2.5" aria-hidden="true" />
+                                        <span>Encrypted &amp; Saved</span>
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                  <div className="relative mt-1">
+                                    <input
+                                      id="takapulse-brand-key"
+                                      type={showTakapulseBrandKey ? 'text' : 'password'}
+                                      value={takapulseBrandKey}
+                                      onChange={(e) => setTakapulseBrandKey(e.target.value)}
+                                      placeholder={
+                                        hasTakapulseBrandKey
+                                          ? '•••••••••••••••• (enter new key to replace)'
+                                          : 'Enter your TakaPulse Brand Key'
+                                      }
+                                      className="block w-full min-h-[44px] rounded-xl border border-white/10 bg-white/[0.04] pl-3 pr-10 font-mono text-xs text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowTakapulseBrandKey((v) => !v)}
+                                      aria-label={showTakapulseBrandKey ? 'Hide Brand Key' : 'Show Brand Key'}
+                                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:bg-white/[0.08] hover:text-white"
+                                    >
+                                      {showTakapulseBrandKey ? (
+                                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                                      ) : (
+                                        <Eye className="h-4 w-4" aria-hidden="true" />
+                                      )}
+                                    </button>
+                                  </div>
+                                  {hasTakapulseBrandKey ? (
+                                    <div className="mt-1.5 flex items-center justify-between text-[11px]">
+                                      <span className="text-zinc-500">
+                                        Saved key is protected and never shown again.
+                                      </span>
+                                      <button
+                                        type="button"
+                                        disabled={savingPaymentGateways}
+                                        onClick={() =>
+                                          submitPaymentGatewaySettings({
+                                            clearBrandKey: true,
+                                            successMessage: 'Saved TakaPulse Brand Key cleared.',
+                                          })
+                                        }
+                                        className="font-semibold text-rose-400 hover:text-rose-300 hover:underline"
+                                      >
+                                        Clear Key
+                                      </button>
+                                    </div>
+                                  ) : null}
+                                </div>
+
+                                {/* Auto-detected TakaPulse Webhook URL */}
+                                <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/10 p-3.5">
+                                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                    <div className="min-w-0">
+                                      <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-300">
+                                        Webhook URL (Auto-Detected)
+                                      </p>
+                                      <p className="mt-0.5 break-all font-mono text-xs font-medium text-white">
+                                        {`${(siteUrl.trim().replace(/\/+$/, '') || resolvedOrigin)}/api/webhooks/takapulse`}
+                                      </p>
+                                    </div>
+                                    <CopyButton
+                                      value={`${(siteUrl.trim().replace(/\/+$/, '') || resolvedOrigin)}/api/webhooks/takapulse`}
+                                      label="Copy URL"
+                                      toastText="TakaPulse Webhook URL copied"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="flex justify-end pt-1">
+                                  <button
+                                    type="submit"
+                                    disabled={savingPaymentGateways}
+                                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-5 text-xs font-semibold text-white shadow-md shadow-indigo-500/25 transition-all hover:from-indigo-400 hover:to-violet-500 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <Save className="h-4 w-4" aria-hidden="true" />
+                                    <span>{savingPaymentGateways ? 'Saving...' : 'Save Settings'}</span>
+                                  </button>
+                                </div>
+                              </form>
+                            </div>
+
+                            {/* Manual Payment Methods (Optional Fallback) Card */}
+                            <div className={`${ADMIN_CARD_CLASS} p-5`}>
+                              <div className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 pb-4">
+                                <div>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <h3 className="font-display text-sm font-bold text-white">
+                                      Manual Payment Methods
+                                    </h3>
+                                    <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-300 ring-1 ring-white/10">
+                                      Optional Fallback
+                                    </span>
+                                  </div>
+                                  <p className="mt-1 text-xs text-zinc-400">
+                                    Manage your bKash, Nagad, and Rocket personal or merchant receiving numbers for direct transfers.
+                                  </p>
+                                </div>
+                              </div>
+
+                              <form onSubmit={handleSaveManualMethods} className="mt-4 space-y-3.5">
+                                {/* bKash */}
+                                <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+                                  <div className="flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-2">
+                                      <span
+                                        className="h-2.5 w-2.5 rounded-full"
+                                        style={{ backgroundColor: PROVIDER_META.bkash.brandHex }}
+                                        aria-hidden="true"
+                                      />
+                                      <label htmlFor="manual-bkash-number" className="text-xs font-semibold text-white">
+                                        bKash Number
+                                      </label>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      role="switch"
+                                      aria-checked={manualBkashEnabled}
+                                      aria-label="Enable or disable manual bKash"
+                                      onClick={() => setManualBkashEnabled((prev) => !prev)}
+                                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                                        manualBkashEnabled ? 'bg-indigo-500' : 'bg-white/15'
+                                      }`}
+                                    >
+                                      <span
+                                        aria-hidden="true"
+                                        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                                          manualBkashEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                                        }`}
+                                      />
+                                    </button>
+                                  </div>
+                                  <input
+                                    id="manual-bkash-number"
+                                    type="tel"
+                                    inputMode="numeric"
+                                    value={manualBkashNumber}
+                                    onChange={(e) => setManualBkashNumber(e.target.value)}
+                                    placeholder="017XXXXXXXX"
+                                    className="mt-2.5 block w-full min-h-[42px] rounded-xl border border-white/10 bg-black/30 px-3 font-mono text-xs text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+                                  />
+                                </div>
+
+                                {/* Nagad */}
+                                <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+                                  <div className="flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-2">
+                                      <span
+                                        className="h-2.5 w-2.5 rounded-full"
+                                        style={{ backgroundColor: PROVIDER_META.nagad.brandHex }}
+                                        aria-hidden="true"
+                                      />
+                                      <label htmlFor="manual-nagad-number" className="text-xs font-semibold text-white">
+                                        Nagad Number
+                                      </label>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      role="switch"
+                                      aria-checked={manualNagadEnabled}
+                                      aria-label="Enable or disable manual Nagad"
+                                      onClick={() => setManualNagadEnabled((prev) => !prev)}
+                                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                                        manualNagadEnabled ? 'bg-indigo-500' : 'bg-white/15'
+                                      }`}
+                                    >
+                                      <span
+                                        aria-hidden="true"
+                                        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                                          manualNagadEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                                        }`}
+                                      />
+                                    </button>
+                                  </div>
+                                  <input
+                                    id="manual-nagad-number"
+                                    type="tel"
+                                    inputMode="numeric"
+                                    value={manualNagadNumber}
+                                    onChange={(e) => setManualNagadNumber(e.target.value)}
+                                    placeholder="018XXXXXXXX"
+                                    className="mt-2.5 block w-full min-h-[42px] rounded-xl border border-white/10 bg-black/30 px-3 font-mono text-xs text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+                                  />
+                                </div>
+
+                                {/* Rocket */}
+                                <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3.5">
+                                  <div className="flex items-center justify-between gap-3">
+                                    <div className="flex items-center gap-2">
+                                      <span
+                                        className="h-2.5 w-2.5 rounded-full"
+                                        style={{ backgroundColor: PROVIDER_META.rocket.brandHex }}
+                                        aria-hidden="true"
+                                      />
+                                      <label htmlFor="manual-rocket-number" className="text-xs font-semibold text-white">
+                                        Rocket Number
+                                      </label>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      role="switch"
+                                      aria-checked={manualRocketEnabled}
+                                      aria-label="Enable or disable manual Rocket"
+                                      onClick={() => setManualRocketEnabled((prev) => !prev)}
+                                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
+                                        manualRocketEnabled ? 'bg-indigo-500' : 'bg-white/15'
+                                      }`}
+                                    >
+                                      <span
+                                        aria-hidden="true"
+                                        className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                                          manualRocketEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                                        }`}
+                                      />
+                                    </button>
+                                  </div>
+                                  <input
+                                    id="manual-rocket-number"
+                                    type="tel"
+                                    inputMode="numeric"
+                                    value={manualRocketNumber}
+                                    onChange={(e) => setManualRocketNumber(e.target.value)}
+                                    placeholder="019XXXXXXXXX"
+                                    className="mt-2.5 block w-full min-h-[42px] rounded-xl border border-white/10 bg-black/30 px-3 font-mono text-xs text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+                                  />
+                                </div>
+
+                                <div className="flex justify-end pt-1">
+                                  <button
+                                    type="submit"
+                                    disabled={savingPaymentGateways}
+                                    className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-5 text-xs font-semibold text-white shadow-md shadow-indigo-500/25 transition-all hover:from-indigo-400 hover:to-violet-500 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                                  >
+                                    <Save className="h-4 w-4" aria-hidden="true" />
+                                    <span>{savingPaymentGateways ? 'Saving...' : 'Save Settings'}</span>
+                                  </button>
+                                </div>
+                              </form>
+                            </div>
+                          </div>
+                        </section>
+                      </ScrollReveal>
+
+                      {/* 1. Site Branding: Logo, Favicon, Name, Tagline & Optional Domain Override */}
+                      <ScrollReveal delayMs={20}>
                         <section className={`${ADMIN_CARD_CLASS} p-5`}>
                           <div className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 pb-4">
                             <div>

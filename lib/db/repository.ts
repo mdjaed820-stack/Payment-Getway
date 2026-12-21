@@ -7,6 +7,7 @@ import {
   verifyBep20UsdtTransfer,
 } from '../bep20';
 import {
+  decryptSettingSecret,
   generateShortId,
   generateToken,
   hashPasscode,
@@ -17,10 +18,11 @@ import {
   validateSafeExternalUrl,
   verifyPasscode,
 } from '../security';
-import { buildSampleSmsBody } from '../sms-parser';
+import { buildSampleSmsBody, PROVIDER_META } from '../sms-parser';
 import type {
   AdminMerchantSummary,
   AdminOverviewResponse,
+  AdminPaymentSettingsPayload,
   ApiKeyRecord,
   AuthUserPayload,
   BlacklistEntryType,
@@ -36,6 +38,8 @@ import type {
   PaymentProvider,
   PublicBrandingPayload,
   PublicInvoicePayload,
+  PublicManualPaymentMethod,
+  PublicPaymentMethodsPayload,
   SiteRevenueSummary,
   SmsLogRecord,
   StoredGatewaySettingsRecord,
@@ -67,6 +71,7 @@ interface MemoryStoreState {
   fraud_attempts: FraudAttemptRecord[];
   used_bep20_txs: UsedBep20TxRecord[];
   gateway_settings: StoredGatewaySettingsRecord;
+  settings: Record<string, { value: string; updated_at: string }>;
 }
 
 const globalMemory = globalThis as unknown as {
@@ -139,6 +144,20 @@ async function getMemoryStore(): Promise<MemoryStoreState> {
       if (typeof gs.google_auth_enabled !== 'boolean') gs.google_auth_enabled = false;
       if (typeof gs.google_client_id !== 'string') gs.google_client_id = '';
       if (typeof gs.google_client_secret_enc !== 'string') gs.google_client_secret_enc = '';
+    }
+    if (!existing.settings) {
+      const ts = nowIso();
+      existing.settings = {
+        takapulse_enabled: { value: '0', updated_at: ts },
+        takapulse_base_url: { value: '', updated_at: ts },
+        takapulse_brand_key: { value: '', updated_at: ts },
+        manual_bkash_enabled: { value: '1', updated_at: ts },
+        manual_bkash_number: { value: existing.users[0]?.bkash_number || '01712345678', updated_at: ts },
+        manual_nagad_enabled: { value: '1', updated_at: ts },
+        manual_nagad_number: { value: existing.users[0]?.nagad_number || '01812345678', updated_at: ts },
+        manual_rocket_enabled: { value: '1', updated_at: ts },
+        manual_rocket_number: { value: existing.users[0]?.rocket_number || '019123456789', updated_at: ts },
+      };
     }
     return existing;
   }
@@ -765,6 +784,17 @@ async function getMemoryStore(): Promise<MemoryStoreState> {
       google_client_id: '',
       google_client_secret_enc: '',
       updated_at: minutesAgoIso(18),
+    },
+    settings: {
+      takapulse_enabled: { value: '0', updated_at: minutesAgoIso(18) },
+      takapulse_base_url: { value: '', updated_at: minutesAgoIso(18) },
+      takapulse_brand_key: { value: '', updated_at: minutesAgoIso(18) },
+      manual_bkash_enabled: { value: '1', updated_at: minutesAgoIso(18) },
+      manual_bkash_number: { value: '01712345678', updated_at: minutesAgoIso(18) },
+      manual_nagad_enabled: { value: '1', updated_at: minutesAgoIso(18) },
+      manual_nagad_number: { value: '01812345678', updated_at: minutesAgoIso(18) },
+      manual_rocket_enabled: { value: '1', updated_at: minutesAgoIso(18) },
+      manual_rocket_number: { value: '019123456789', updated_at: minutesAgoIso(18) },
     },
   };
 
@@ -1836,6 +1866,306 @@ export class GatewayRepository {
     return this.toPublicSettings(next);
   }
 
+  private async getSettingsEntries(
+    keys: string[]
+  ): Promise<Record<string, { value: string; updated_at: string }>> {
+    const out: Record<string, { value: string; updated_at: string }> = {};
+    if (keys.length === 0) return out;
+
+    if (this.db) {
+      const placeholders = keys.map(() => '?').join(', ');
+      try {
+        const res = await this.db
+          .prepare(`SELECT key, value, updated_at FROM settings WHERE key IN (${placeholders})`)
+          .bind(...keys)
+          .all<{ key: string; value: string; updated_at: string }>();
+        for (const row of res.results) {
+          out[row.key] = {
+            value: String(row.value ?? ''),
+            updated_at: String(row.updated_at || ''),
+          };
+        }
+      } catch {
+        return out;
+      }
+      return out;
+    }
+
+    const store = await getMemoryStore();
+    for (const k of keys) {
+      if (store.settings[k]) {
+        out[k] = store.settings[k];
+      }
+    }
+    return out;
+  }
+
+  private async upsertSettingsEntries(
+    entries: Array<{ key: string; value: string }>
+  ): Promise<string> {
+    const ts = nowIso();
+    if (entries.length === 0) return ts;
+
+    if (this.db) {
+      const stmts = entries.map((entry) =>
+        this.db!
+          .prepare(
+            `INSERT INTO settings (key, value, updated_at)
+             VALUES (?, ?, ?)
+             ON CONFLICT(key) DO UPDATE SET
+               value = excluded.value,
+               updated_at = excluded.updated_at`
+          )
+          .bind(entry.key, entry.value, ts)
+      );
+      await this.db.batch(stmts);
+      return ts;
+    }
+
+    const store = await getMemoryStore();
+    for (const entry of entries) {
+      store.settings[entry.key] = { value: entry.value, updated_at: ts };
+    }
+    return ts;
+  }
+
+  async getPaymentGatewaySettingsAdmin(envFallback?: {
+    baseUrl?: string;
+    brandKey?: string;
+  }): Promise<AdminPaymentSettingsPayload> {
+    const keys = [
+      'takapulse_enabled',
+      'takapulse_base_url',
+      'takapulse_brand_key',
+      'manual_bkash_enabled',
+      'manual_bkash_number',
+      'manual_nagad_enabled',
+      'manual_nagad_number',
+      'manual_rocket_enabled',
+      'manual_rocket_number',
+    ];
+    const map = await this.getSettingsEntries(keys);
+    const primaryUser = await this.getUserById(DEFAULT_MERCHANT_ID);
+
+    const dbBaseUrl = (map.takapulse_base_url?.value ?? '').trim().replace(/\/+$/, '');
+    const envBaseUrl = (envFallback?.baseUrl ?? '').trim().replace(/\/+$/, '');
+    const dbBrandKey = (map.takapulse_brand_key?.value ?? '').trim();
+    const envBrandKey = (envFallback?.brandKey ?? '').trim();
+
+    let latestUpdated = '';
+    for (const k of keys) {
+      const u = map[k]?.updated_at || '';
+      if (u > latestUpdated) latestUpdated = u;
+    }
+
+    const bkashNum =
+      map.manual_bkash_number !== undefined
+        ? map.manual_bkash_number.value
+        : primaryUser?.bkash_number ?? '';
+    const nagadNum =
+      map.manual_nagad_number !== undefined
+        ? map.manual_nagad_number.value
+        : primaryUser?.nagad_number ?? '';
+    const rocketNum =
+      map.manual_rocket_number !== undefined
+        ? map.manual_rocket_number.value
+        : primaryUser?.rocket_number ?? '';
+
+    return {
+      takapulse_enabled: map.takapulse_enabled?.value === '1',
+      takapulse_base_url: dbBaseUrl || envBaseUrl,
+      has_brand_key: Boolean(dbBrandKey || envBrandKey),
+      manual_bkash_enabled: map.manual_bkash_enabled ? map.manual_bkash_enabled.value === '1' : Boolean(bkashNum),
+      manual_bkash_number: bkashNum,
+      manual_nagad_enabled: map.manual_nagad_enabled ? map.manual_nagad_enabled.value === '1' : Boolean(nagadNum),
+      manual_nagad_number: nagadNum,
+      manual_rocket_enabled: map.manual_rocket_enabled ? map.manual_rocket_enabled.value === '1' : Boolean(rocketNum),
+      manual_rocket_number: rocketNum,
+      updated_at: latestUpdated || nowIso(),
+    };
+  }
+
+  async getStoredTakaPulseConfig(
+    secretMaterial?: string,
+    envFallback?: { baseUrl?: string; brandKey?: string }
+  ): Promise<{ enabled: boolean; baseUrl: string; brandKey: string }> {
+    const map = await this.getSettingsEntries([
+      'takapulse_enabled',
+      'takapulse_base_url',
+      'takapulse_brand_key',
+    ]);
+
+    const enabled = map.takapulse_enabled?.value === '1';
+    const rawUrl = (map.takapulse_base_url?.value ?? '').trim().replace(/\/+$/, '');
+    const envUrl = (envFallback?.baseUrl ?? '').trim().replace(/\/+$/, '');
+    const baseUrl = rawUrl || envUrl;
+
+    const rawStoredKey = (map.takapulse_brand_key?.value ?? '').trim();
+    let decryptedKey = '';
+    if (rawStoredKey) {
+      if (rawStoredKey.startsWith('enc_v1:')) {
+        decryptedKey = await decryptSettingSecret(rawStoredKey, secretMaterial);
+      } else {
+        decryptedKey = rawStoredKey;
+      }
+    }
+    const envKey = (envFallback?.brandKey ?? '').trim();
+    const brandKey = decryptedKey || envKey;
+
+    return { enabled, baseUrl, brandKey };
+  }
+
+  async updatePaymentGatewaySettings(
+    patch: {
+      takapulse_enabled?: boolean;
+      takapulse_base_url?: string;
+      takapulse_brand_key_enc?: string;
+      clear_takapulse_brand_key?: boolean;
+      manual_bkash_enabled?: boolean;
+      manual_bkash_number?: string;
+      manual_nagad_enabled?: boolean;
+      manual_nagad_number?: string;
+      manual_rocket_enabled?: boolean;
+      manual_rocket_number?: string;
+    },
+    envFallback?: { baseUrl?: string; brandKey?: string }
+  ): Promise<AdminPaymentSettingsPayload> {
+    const entries: Array<{ key: string; value: string }> = [];
+
+    if (patch.takapulse_enabled !== undefined) {
+      entries.push({ key: 'takapulse_enabled', value: patch.takapulse_enabled ? '1' : '0' });
+    }
+    if (patch.takapulse_base_url !== undefined) {
+      entries.push({
+        key: 'takapulse_base_url',
+        value: patch.takapulse_base_url.trim().replace(/\/+$/, ''),
+      });
+    }
+    if (patch.clear_takapulse_brand_key) {
+      entries.push({ key: 'takapulse_brand_key', value: '' });
+    } else if (patch.takapulse_brand_key_enc && patch.takapulse_brand_key_enc.trim().length > 0) {
+      entries.push({ key: 'takapulse_brand_key', value: patch.takapulse_brand_key_enc.trim() });
+    }
+
+    if (patch.manual_bkash_enabled !== undefined) {
+      entries.push({ key: 'manual_bkash_enabled', value: patch.manual_bkash_enabled ? '1' : '0' });
+    }
+    if (patch.manual_bkash_number !== undefined) {
+      entries.push({ key: 'manual_bkash_number', value: normalizeBdPhone(patch.manual_bkash_number) });
+    }
+    if (patch.manual_nagad_enabled !== undefined) {
+      entries.push({ key: 'manual_nagad_enabled', value: patch.manual_nagad_enabled ? '1' : '0' });
+    }
+    if (patch.manual_nagad_number !== undefined) {
+      entries.push({ key: 'manual_nagad_number', value: normalizeBdPhone(patch.manual_nagad_number) });
+    }
+    if (patch.manual_rocket_enabled !== undefined) {
+      entries.push({ key: 'manual_rocket_enabled', value: patch.manual_rocket_enabled ? '1' : '0' });
+    }
+    if (patch.manual_rocket_number !== undefined) {
+      entries.push({ key: 'manual_rocket_number', value: normalizeBdPhone(patch.manual_rocket_number) });
+    }
+
+    await this.upsertSettingsEntries(entries);
+    return this.getPaymentGatewaySettingsAdmin(envFallback);
+  }
+
+  async getPublicPaymentMethods(
+    envFallback?: { baseUrl?: string; brandKey?: string },
+    merchantNumbers?: { bkash?: string; nagad?: string; rocket?: string }
+  ): Promise<PublicPaymentMethodsPayload> {
+    const keys = [
+      'takapulse_enabled',
+      'takapulse_base_url',
+      'takapulse_brand_key',
+      'manual_bkash_enabled',
+      'manual_bkash_number',
+      'manual_nagad_enabled',
+      'manual_nagad_number',
+      'manual_rocket_enabled',
+      'manual_rocket_number',
+    ];
+    const map = await this.getSettingsEntries(keys);
+    const primaryUser = merchantNumbers ? null : await this.getUserById(DEFAULT_MERCHANT_ID);
+
+    const effectiveBaseUrl =
+      (map.takapulse_base_url?.value ?? '').trim() || (envFallback?.baseUrl ?? '').trim();
+    const hasBrandKey = Boolean(
+      (map.takapulse_brand_key?.value ?? '').trim() || (envFallback?.brandKey ?? '').trim()
+    );
+    const takapulseEnabled =
+      map.takapulse_enabled?.value === '1' && Boolean(effectiveBaseUrl) && hasBrandKey;
+
+    const bkashNum =
+      map.manual_bkash_number !== undefined
+        ? map.manual_bkash_number.value
+        : merchantNumbers?.bkash ?? primaryUser?.bkash_number ?? '';
+    const nagadNum =
+      map.manual_nagad_number !== undefined
+        ? map.manual_nagad_number.value
+        : merchantNumbers?.nagad ?? primaryUser?.nagad_number ?? '';
+    const rocketNum =
+      map.manual_rocket_number !== undefined
+        ? map.manual_rocket_number.value
+        : merchantNumbers?.rocket ?? primaryUser?.rocket_number ?? '';
+
+    const bkashEnabled = map.manual_bkash_enabled ? map.manual_bkash_enabled.value === '1' : Boolean(bkashNum);
+    const nagadEnabled = map.manual_nagad_enabled ? map.manual_nagad_enabled.value === '1' : Boolean(nagadNum);
+    const rocketEnabled = map.manual_rocket_enabled ? map.manual_rocket_enabled.value === '1' : Boolean(rocketNum);
+
+    const manualMethods: PublicManualPaymentMethod[] = [];
+    if (bkashEnabled && bkashNum.trim()) {
+      manualMethods.push({ provider: 'bkash', label: PROVIDER_META.bkash.label, number: bkashNum.trim() });
+    }
+    if (nagadEnabled && nagadNum.trim()) {
+      manualMethods.push({ provider: 'nagad', label: PROVIDER_META.nagad.label, number: nagadNum.trim() });
+    }
+    if (rocketEnabled && rocketNum.trim()) {
+      manualMethods.push({ provider: 'rocket', label: PROVIDER_META.rocket.label, number: rocketNum.trim() });
+    }
+
+    return {
+      takapulse_enabled: takapulseEnabled,
+      manual_methods: manualMethods,
+    };
+  }
+
+  async attachInvoiceExternalCheckoutUrl(invoiceId: string, checkoutUrl: string): Promise<void> {
+    if (!checkoutUrl.trim()) return;
+    if (this.db) {
+      const existing = await this.db
+        .prepare('SELECT metadata_json FROM invoices WHERE id = ? LIMIT 1')
+        .bind(invoiceId)
+        .first<{ metadata_json: string }>();
+      let meta: Record<string, unknown> = {};
+      if (existing?.metadata_json) {
+        try {
+          meta = JSON.parse(existing.metadata_json) as Record<string, unknown>;
+        } catch {
+          meta = {};
+        }
+      }
+      meta.takapulse_checkout_url = checkoutUrl.trim();
+      await this.db
+        .prepare('UPDATE invoices SET metadata_json = ? WHERE id = ?')
+        .bind(JSON.stringify(meta), invoiceId)
+        .run();
+      return;
+    }
+
+    const store = await getMemoryStore();
+    const inv = store.invoices.find((i) => i.id === invoiceId);
+    if (!inv) return;
+    let meta: Record<string, unknown> = {};
+    try {
+      meta = JSON.parse(inv.metadata_json || '{}') as Record<string, unknown>;
+    } catch {
+      meta = {};
+    }
+    meta.takapulse_checkout_url = checkoutUrl.trim();
+    inv.metadata_json = JSON.stringify(meta);
+  }
+
   async getUserById(userId: string): Promise<UserRecord | null> {
     if (this.db) {
       const row = await this.db
@@ -2172,12 +2502,27 @@ export class GatewayRepository {
     return record;
   }
 
-  async getPublicInvoice(invoiceIdOrTrackId: string): Promise<PublicInvoicePayload | null> {
+  async getPublicInvoice(
+    invoiceIdOrTrackId: string,
+    envFallback?: { baseUrl?: string; brandKey?: string }
+  ): Promise<PublicInvoicePayload | null> {
     const settings = await this.getGatewaySettings();
     const bep20Info = {
       wallet_address: settings.bep20_wallet_address || DEFAULT_BEP20_WALLET_ADDRESS,
       contract_address: USDT_BEP20_CONTRACT,
       network: USDT_BEP20_NETWORK,
+    };
+
+    const parseCheckoutUrlFromMeta = (metaRaw: string): string | null => {
+      try {
+        const parsed = JSON.parse(metaRaw || '{}') as Record<string, unknown>;
+        if (typeof parsed.takapulse_checkout_url === 'string' && parsed.takapulse_checkout_url.trim()) {
+          return parsed.takapulse_checkout_url.trim();
+        }
+      } catch {
+        // ignore invalid metadata JSON
+      }
+      return null;
     };
 
     if (this.db) {
@@ -2200,6 +2545,13 @@ export class GatewayRepository {
         .bind(invoice.user_id)
         .first<Pick<UserRecord, 'business_name' | 'bkash_number' | 'nagad_number' | 'rocket_number'>>();
 
+      const publicMethods = await this.getPublicPaymentMethods(envFallback, {
+        bkash: merchant?.bkash_number || '',
+        nagad: merchant?.nagad_number || '',
+        rocket: merchant?.rocket_number || '',
+      });
+      const numMap = new Map(publicMethods.manual_methods.map((m) => [m.provider, m.number]));
+
       return {
         id: invoice.id,
         track_id: invoice.track_id,
@@ -2217,10 +2569,13 @@ export class GatewayRepository {
         verified_at: invoice.verified_at,
         created_at: invoice.created_at,
         payment_numbers: {
-          bkash: merchant?.bkash_number || '',
-          nagad: merchant?.nagad_number || '',
-          rocket: merchant?.rocket_number || '',
+          bkash: numMap.get('bkash') ?? '',
+          nagad: numMap.get('nagad') ?? '',
+          rocket: numMap.get('rocket') ?? '',
         },
+        enabled_providers: publicMethods.manual_methods.map((m) => m.provider),
+        takapulse_enabled: publicMethods.takapulse_enabled,
+        takapulse_checkout_url: parseCheckoutUrlFromMeta(invoice.metadata_json),
         bep20: bep20Info,
       };
     }
@@ -2236,6 +2591,13 @@ export class GatewayRepository {
     }
 
     const merchant = store.users.find((u) => u.id === invoice.user_id) ?? store.users[0];
+    const publicMethods = await this.getPublicPaymentMethods(envFallback, {
+      bkash: merchant.bkash_number,
+      nagad: merchant.nagad_number,
+      rocket: merchant.rocket_number,
+    });
+    const numMap = new Map(publicMethods.manual_methods.map((m) => [m.provider, m.number]));
+
     return {
       id: invoice.id,
       track_id: invoice.track_id,
@@ -2253,10 +2615,13 @@ export class GatewayRepository {
       verified_at: invoice.verified_at,
       created_at: invoice.created_at,
       payment_numbers: {
-        bkash: merchant.bkash_number,
-        nagad: merchant.nagad_number,
-        rocket: merchant.rocket_number,
+        bkash: numMap.get('bkash') ?? '',
+        nagad: numMap.get('nagad') ?? '',
+        rocket: numMap.get('rocket') ?? '',
       },
+      enabled_providers: publicMethods.manual_methods.map((m) => m.provider),
+      takapulse_enabled: publicMethods.takapulse_enabled,
+      takapulse_checkout_url: parseCheckoutUrlFromMeta(invoice.metadata_json),
       bep20: bep20Info,
     };
   }
@@ -2960,6 +3325,252 @@ export class GatewayRepository {
     existing.delivered_at = delivery.deliveredAt;
 
     return { ok: true, webhook: existing };
+  }
+
+  async processTakaPulseWebhook(input: {
+    invoiceRef: string;
+    transactionId: string;
+    provider?: PaymentProvider;
+    reportedAmount?: number;
+    takaPulseConfig: { enabled: boolean; baseUrl: string; brandKey: string };
+    webhookEndpointUrl: string;
+  }): Promise<{
+    ok: boolean;
+    code: number;
+    idempotent?: boolean;
+    error?: string;
+    invoice?: InvoiceRecord;
+  }> {
+    if (!input.takaPulseConfig.enabled || !input.takaPulseConfig.baseUrl || !input.takaPulseConfig.brandKey) {
+      return { ok: false, code: 400, error: 'TakaPulse gateway is not enabled or configured.' };
+    }
+
+    const urlCheck = validateSafeExternalUrl(input.takaPulseConfig.baseUrl);
+    if (!urlCheck.ok || !urlCheck.url) {
+      return { ok: false, code: 400, error: 'Configured TakaPulse App Base URL is invalid.' };
+    }
+
+    const cleanTxId = normalizeTrxId(input.transactionId);
+    if (cleanTxId.length < 4) {
+      return { ok: false, code: 400, error: 'Invalid transaction_id in webhook payload.' };
+    }
+
+    // Look up invoice cleanly
+    let invoice: InvoiceRecord | null = null;
+    if (this.db) {
+      invoice = await this.db
+        .prepare('SELECT * FROM invoices WHERE id = ? OR track_id = ? LIMIT 1')
+        .bind(input.invoiceRef, input.invoiceRef)
+        .first<InvoiceRecord>();
+    } else {
+      const store = await getMemoryStore();
+      invoice =
+        store.invoices.find((i) => i.id === input.invoiceRef || i.track_id === input.invoiceRef) ?? null;
+    }
+
+    if (!invoice) {
+      return { ok: false, code: 404, error: 'Invoice not found for webhook notification.' };
+    }
+
+    // Strict idempotency check #1: invoice already verified
+    if (invoice.status === 'verified') {
+      return { ok: true, code: 200, idempotent: true, invoice };
+    }
+
+    // Strict idempotency check #2: transaction_id already settled on another invoice
+    if (this.db) {
+      const dupInv = await this.db
+        .prepare('SELECT id FROM invoices WHERE matched_trx_id = ? LIMIT 1')
+        .bind(cleanTxId)
+        .first<{ id: string }>();
+      if (dupInv) {
+        if (dupInv.id === invoice.id) {
+          return { ok: true, code: 200, idempotent: true, invoice };
+        }
+        return { ok: false, code: 409, error: `Transaction ${cleanTxId} has already been credited.` };
+      }
+    } else {
+      const store = await getMemoryStore();
+      const dupInv = store.invoices.find((i) => i.matched_trx_id === cleanTxId);
+      if (dupInv) {
+        if (dupInv.id === invoice.id) {
+          return { ok: true, code: 200, idempotent: true, invoice };
+        }
+        return { ok: false, code: 409, error: `Transaction ${cleanTxId} has already been credited.` };
+      }
+    }
+
+    // Server-to-server verification against configured TakaPulse App Base URL + Brand Key
+    const verifyBase = urlCheck.url.replace(/\/+$/, '');
+    const verifyUrl = `${verifyBase}/api/payment/verify`;
+    let verifiedRemote = false;
+    let verifiedAmount = Number(invoice.amount_bdt);
+    let verifiedProvider: PaymentProvider = input.provider ?? invoice.provider;
+
+    try {
+      const verifyRes = await fetch(verifyUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'Brand-Key': input.takaPulseConfig.brandKey,
+          'API-KEY': input.takaPulseConfig.brandKey,
+        },
+        body: JSON.stringify({
+          transaction_id: input.transactionId,
+          trx_id: input.transactionId,
+        }),
+        signal: AbortSignal.timeout(6000),
+        redirect: 'error',
+      });
+
+      if (!verifyRes.ok) {
+        return {
+          ok: false,
+          code: 502,
+          error: `TakaPulse verify endpoint returned HTTP ${verifyRes.status}.`,
+        };
+      }
+
+      const verifyJson = (await verifyRes.json()) as Record<string, unknown>;
+      const statusStr = String(verifyJson.status ?? '').trim().toLowerCase();
+      const isOkFlag =
+        verifyJson.verified === true ||
+        verifyJson.ok === true ||
+        verifyJson.status === true ||
+        ['completed', 'complete', 'success', 'succeeded', 'paid', 'verified'].includes(statusStr);
+
+      if (!isOkFlag) {
+        return {
+          ok: false,
+          code: 422,
+          error: 'TakaPulse payment status is not completed yet.',
+        };
+      }
+
+      const rawAmt = Number(verifyJson.amount ?? verifyJson.amount_bdt ?? input.reportedAmount ?? invoice.amount_bdt);
+      if (Number.isFinite(rawAmt) && rawAmt > 0) {
+        verifiedAmount = rawAmt;
+      }
+
+      if (verifiedAmount + 0.01 < Number(invoice.amount_bdt)) {
+        return {
+          ok: false,
+          code: 422,
+          error: `Paid amount ৳${verifiedAmount} is below invoice amount ৳${invoice.amount_bdt}.`,
+        };
+      }
+
+      const rawProv = String(verifyJson.payment_method ?? verifyJson.provider ?? '').trim().toLowerCase();
+      if (rawProv === 'bkash' || rawProv === 'nagad' || rawProv === 'rocket') {
+        verifiedProvider = rawProv;
+      }
+
+      verifiedRemote = true;
+    } catch {
+      return {
+        ok: false,
+        code: 502,
+        error: 'Could not reach TakaPulse verification server. Please retry.',
+      };
+    }
+
+    if (!verifiedRemote) {
+      return { ok: false, code: 502, error: 'Payment verification did not succeed.' };
+    }
+
+    const now = nowIso();
+    const webhookLogId = generateShortId('wh');
+    const safeEventPayload = JSON.stringify({
+      event: 'takapulse.webhook.verified',
+      invoice_id: invoice.id,
+      track_id: invoice.track_id,
+      transaction_id: cleanTxId,
+      provider: verifiedProvider,
+      amount_bdt: verifiedAmount,
+      verified_at: now,
+    });
+
+    if (this.db) {
+      const updRes = await this.db
+        .prepare(
+          `UPDATE invoices
+           SET status = 'verified', provider = ?, matched_trx_id = ?, verified_at = ?
+           WHERE id = ? AND status = 'pending'`
+        )
+        .bind(verifiedProvider, cleanTxId, now, invoice.id)
+        .run();
+
+      if ((updRes.meta.changes ?? 0) !== 1) {
+        const latest = await this.db
+          .prepare('SELECT * FROM invoices WHERE id = ? LIMIT 1')
+          .bind(invoice.id)
+          .first<InvoiceRecord>();
+        if (latest && latest.status === 'verified') {
+          return { ok: true, code: 200, idempotent: true, invoice: latest };
+        }
+        return { ok: false, code: 409, error: 'Invoice state changed concurrently.' };
+      }
+
+      const verifiedInvoice: InvoiceRecord = {
+        ...invoice,
+        status: 'verified',
+        provider: verifiedProvider,
+        matched_trx_id: cleanTxId,
+        verified_at: now,
+      };
+
+      await this.db
+        .prepare(
+          `INSERT INTO webhook_logs
+           (id, user_id, invoice_id, source_site, target_url, event_type, status, http_status, signature_header, payload_json, response_snippet, attempt_count, delivered_at, created_at)
+           VALUES (?, ?, ?, ?, ?, 'takapulse.webhook', 'delivered', 200, 'Brand-Key-Verified', ?, '{"verified":true}', 1, ?, ?)`
+        )
+        .bind(
+          webhookLogId,
+          invoice.user_id,
+          invoice.id,
+          invoice.source_site,
+          input.webhookEndpointUrl,
+          safeEventPayload,
+          now,
+          now
+        )
+        .run();
+
+      await this.dispatchMerchantWebhook(verifiedInvoice.user_id, verifiedInvoice, cleanTxId);
+      return { ok: true, code: 200, idempotent: false, invoice: verifiedInvoice };
+    }
+
+    const store = await getMemoryStore();
+    if (invoice.status !== 'pending') {
+      return { ok: true, code: 200, idempotent: true, invoice };
+    }
+
+    invoice.status = 'verified';
+    invoice.provider = verifiedProvider;
+    invoice.matched_trx_id = cleanTxId;
+    invoice.verified_at = now;
+
+    store.webhook_logs.unshift({
+      id: webhookLogId,
+      user_id: invoice.user_id,
+      invoice_id: invoice.id,
+      source_site: invoice.source_site,
+      target_url: input.webhookEndpointUrl,
+      event_type: 'takapulse.webhook',
+      status: 'delivered',
+      http_status: 200,
+      signature_header: 'Brand-Key-Verified',
+      payload_json: safeEventPayload,
+      response_snippet: '{"verified":true}',
+      attempt_count: 1,
+      delivered_at: now,
+      created_at: now,
+    });
+
+    await this.dispatchMerchantWebhook(invoice.user_id, invoice, cleanTxId);
+    return { ok: true, code: 200, idempotent: false, invoice };
   }
 
   async manualApproveSmsAdmin(

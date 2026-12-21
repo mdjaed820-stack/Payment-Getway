@@ -67,6 +67,8 @@ export interface HonoBindings {
   PACKAGE_SLUG?: string;
   MASTER_PANEL_URL?: string;
   DEPLOYMENT_UPDATE_TOKEN?: string;
+  TAKAPULSE_BASE_URL?: string;
+  TAKAPULSE_BRAND_KEY?: string;
 }
 
 export interface HonoVariables {
@@ -271,11 +273,38 @@ export interface PublicInvoicePayload {
     nagad: string;
     rocket: string;
   };
+  enabled_providers?: PaymentProvider[];
+  takapulse_enabled?: boolean;
+  takapulse_checkout_url?: string | null;
   bep20?: {
     wallet_address: string;
     contract_address: string;
     network: string;
   };
+}
+
+export interface AdminPaymentSettingsPayload {
+  takapulse_enabled: boolean;
+  takapulse_base_url: string;
+  has_brand_key: boolean;
+  manual_bkash_enabled: boolean;
+  manual_bkash_number: string;
+  manual_nagad_enabled: boolean;
+  manual_nagad_number: string;
+  manual_rocket_enabled: boolean;
+  manual_rocket_number: string;
+  updated_at: string;
+}
+
+export interface PublicManualPaymentMethod {
+  provider: PaymentProvider;
+  label: string;
+  number: string;
+}
+
+export interface PublicPaymentMethodsPayload {
+  takapulse_enabled: boolean;
+  manual_methods: PublicManualPaymentMethod[];
 }
 
 export interface SiteRevenueSummary {

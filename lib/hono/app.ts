@@ -74,6 +74,19 @@ const adminSettingsSchema = z.object({
   clear_google_client_secret: z.boolean().optional(),
 });
 
+const adminPaymentSettingsSchema = z.object({
+  takapulse_enabled: z.boolean(),
+  takapulse_base_url: z.string().trim().max(300).optional().default(''),
+  takapulse_brand_key: z.string().trim().max(240).optional(),
+  clear_takapulse_brand_key: z.boolean().optional(),
+  manual_bkash_enabled: z.boolean().optional().default(true),
+  manual_bkash_number: z.string().trim().max(24).optional().default(''),
+  manual_nagad_enabled: z.boolean().optional().default(true),
+  manual_nagad_number: z.string().trim().max(24).optional().default(''),
+  manual_rocket_enabled: z.boolean().optional().default(true),
+  manual_rocket_number: z.string().trim().max(24).optional().default(''),
+});
+
 const authLoginSchema = z.object({
   email: z.string().trim().email().max(160),
   password: z.string().min(6).max(128),
@@ -299,6 +312,99 @@ function getRepo(c: Context<HonoAppEnv>): GatewayRepository {
   return new GatewayRepository(c.env?.DB);
 }
 
+function getTakaPulseEnvFallback(c: Context<HonoAppEnv>): { baseUrl: string; brandKey: string } {
+  return {
+    baseUrl: (c.env?.TAKAPULSE_BASE_URL ?? process.env.TAKAPULSE_BASE_URL ?? '').trim(),
+    brandKey: (c.env?.TAKAPULSE_BRAND_KEY ?? process.env.TAKAPULSE_BRAND_KEY ?? '').trim(),
+  };
+}
+
+function validateOptionalBdNumber(raw: string, label: string): string | null {
+  const digits = normalizeBdPhone(raw);
+  if (!digits) return null;
+  if (digits.length < 11 || digits.length > 12 || !digits.startsWith('01')) {
+    return `Enter a valid 11- or 12-digit ${label} number starting with 01.`;
+  }
+  return null;
+}
+
+async function initiateTakaPulseCheckoutSession(
+  c: Context<HonoAppEnv>,
+  repo: GatewayRepository,
+  invoice: {
+    id: string;
+    track_id: string;
+    source_site: string;
+    customer_name: string;
+    customer_phone: string;
+    amount_bdt: number;
+    redirect_url: string;
+    method?: string;
+  },
+  origin: string
+): Promise<string | null> {
+  if (invoice.method === 'USDT_BEP20') return null;
+
+  const tpConfig = await repo.getStoredTakaPulseConfig(
+    getEncryptionSecretMaterial(c),
+    getTakaPulseEnvFallback(c)
+  );
+  if (!tpConfig.enabled || !tpConfig.baseUrl || !tpConfig.brandKey) {
+    return null;
+  }
+
+  const urlCheck = validateSafeExternalUrl(tpConfig.baseUrl);
+  if (!urlCheck.ok || !urlCheck.url) {
+    return null;
+  }
+
+  const cleanBase = urlCheck.url.replace(/\/+$/, '');
+  const createUrl = `${cleanBase}/api/payment/create`;
+
+  try {
+    const response = await fetch(createUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'Brand-Key': tpConfig.brandKey,
+        'API-KEY': tpConfig.brandKey,
+      },
+      body: JSON.stringify({
+        cus_name: invoice.customer_name || 'Customer',
+        cus_phone: invoice.customer_phone || undefined,
+        amount: invoice.amount_bdt,
+        currency: 'BDT',
+        success_url: invoice.redirect_url || `${origin}/pay/${invoice.id}`,
+        cancel_url: `${origin}/pay/${invoice.id}`,
+        webhook_url: `${origin}/api/webhooks/takapulse`,
+        metadata: {
+          invoice_id: invoice.id,
+          track_id: invoice.track_id,
+          source_site: invoice.source_site,
+        },
+      }),
+      signal: AbortSignal.timeout(5500),
+      redirect: 'error',
+    });
+
+    if (!response.ok) return null;
+    const payload = (await response.json()) as Record<string, unknown>;
+    const rawCheckoutUrl = String(
+      payload.payment_url ?? payload.checkout_url ?? payload.url ?? ''
+    ).trim();
+    if (!rawCheckoutUrl) return null;
+
+    const checkoutUrlCheck = validateSafeExternalUrl(rawCheckoutUrl);
+    if (!checkoutUrlCheck.ok || !checkoutUrlCheck.url) return null;
+
+    await repo.attachInvoiceExternalCheckoutUrl(invoice.id, checkoutUrlCheck.url);
+    return checkoutUrlCheck.url;
+  } catch {
+    return null;
+  }
+}
+
 export const apiApp = new Hono<HonoAppEnv>().basePath('/api');
 
 // Global middleware: strict Cache-Control: no-store on ALL dynamic APIs + Request ID
@@ -373,6 +479,8 @@ apiApp.post('/v1/payment/create', async (c: Context<HonoAppEnv>) => {
 
   const gatewaySettings = await repo.getGatewaySettings();
   const baseUrl = resolveSiteOrigin(c, gatewaySettings.site_url);
+  const externalCheckoutUrl = await initiateTakaPulseCheckoutSession(c, repo, invoice, baseUrl);
+
   return c.json(
     {
       ok: true,
@@ -386,6 +494,7 @@ apiApp.post('/v1/payment/create', async (c: Context<HonoAppEnv>) => {
       status: invoice.status,
       expires_at: invoice.expires_at,
       checkout_url: `${baseUrl}/pay/${invoice.id}`,
+      external_checkout_url: externalCheckoutUrl,
     },
     201
   );
@@ -637,14 +746,138 @@ apiApp.post('/webhook/heartbeat', async (c: Context<HonoAppEnv>) => {
 // PUBLIC HOSTED CHECKOUT LOOKUP & INSTANT DEMO INVOICE
 // ============================================================
 
+apiApp.get('/public/payment-methods', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const methods = await repo.getPublicPaymentMethods(getTakaPulseEnvFallback(c));
+  return c.json({ ok: true, ...methods });
+});
+
 apiApp.get('/public/invoices/:invoiceId', async (c: Context<HonoAppEnv>) => {
   const invoiceId = c.req.param('invoiceId');
   const repo = getRepo(c);
-  const invoice = await repo.getPublicInvoice(invoiceId);
+  const invoice = await repo.getPublicInvoice(invoiceId, getTakaPulseEnvFallback(c));
   if (!invoice) {
     return c.json({ ok: false, error: 'Invoice not found.' }, 404);
   }
   return c.json({ ok: true, invoice });
+});
+
+apiApp.post('/public/invoices/:invoiceId/takapulse', async (c: Context<HonoAppEnv>) => {
+  const invoiceId = c.req.param('invoiceId');
+  const repo = getRepo(c);
+  const invoice = await repo.getPublicInvoice(invoiceId, getTakaPulseEnvFallback(c));
+  if (!invoice) {
+    return c.json({ ok: false, error: 'Invoice not found.' }, 404);
+  }
+  if (invoice.status === 'verified') {
+    return c.json({ ok: false, error: 'This invoice has already been paid.' }, 409);
+  }
+  if (invoice.status === 'expired' || new Date(invoice.expires_at).getTime() <= Date.now()) {
+    return c.json({ ok: false, error: 'Invoice payment window has expired.' }, 410);
+  }
+
+  if (invoice.takapulse_checkout_url) {
+    return c.json({ ok: true, checkout_url: invoice.takapulse_checkout_url });
+  }
+
+  const gatewaySettings = await repo.getGatewaySettings();
+  const origin = resolveSiteOrigin(c, gatewaySettings.site_url);
+  const checkoutUrl = await initiateTakaPulseCheckoutSession(
+    c,
+    repo,
+    {
+      id: invoice.id,
+      track_id: invoice.track_id,
+      source_site: invoice.source_site,
+      customer_name: invoice.customer_name,
+      customer_phone: '',
+      amount_bdt: invoice.amount_bdt,
+      redirect_url: invoice.redirect_url,
+      method: invoice.method,
+    },
+    origin
+  );
+
+  if (!checkoutUrl) {
+    return c.json(
+      { ok: false, error: 'TakaPulse auto gateway is unavailable right now. Use manual transfer below.' },
+      502
+    );
+  }
+
+  return c.json({ ok: true, checkout_url: checkoutUrl });
+});
+
+apiApp.post('/webhooks/takapulse', async (c: Context<HonoAppEnv>) => {
+  let body: Record<string, unknown>;
+  try {
+    const raw = await c.req.json();
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return c.json({ ok: false, error: 'Invalid JSON webhook payload.' }, 400);
+    }
+    body = raw as Record<string, unknown>;
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON webhook payload.' }, 400);
+  }
+
+  const metadata =
+    body.metadata && typeof body.metadata === 'object' && !Array.isArray(body.metadata)
+      ? (body.metadata as Record<string, unknown>)
+      : {};
+
+  const transactionId = String(
+    body.transaction_id ?? body.trx_id ?? body.trxId ?? body.payment_id ?? ''
+  ).trim();
+  const invoiceRef = String(
+    body.invoice_id ?? metadata.invoice_id ?? body.track_id ?? metadata.track_id ?? body.order_id ?? ''
+  ).trim();
+
+  if (!transactionId || !invoiceRef) {
+    return c.json(
+      { ok: false, error: 'Missing required transaction_id or invoice_id in webhook payload.' },
+      400
+    );
+  }
+
+  const rawProvider = String(body.payment_method ?? body.provider ?? '').trim().toLowerCase();
+  const provider: PaymentProvider | undefined =
+    rawProvider === 'bkash' || rawProvider === 'nagad' || rawProvider === 'rocket'
+      ? rawProvider
+      : undefined;
+  const reportedAmountRaw = Number(body.amount ?? body.amount_bdt);
+  const reportedAmount =
+    Number.isFinite(reportedAmountRaw) && reportedAmountRaw > 0 ? reportedAmountRaw : undefined;
+
+  const repo = getRepo(c);
+  const gatewaySettings = await repo.getGatewaySettings();
+  const origin = resolveSiteOrigin(c, gatewaySettings.site_url);
+  const takaPulseConfig = await repo.getStoredTakaPulseConfig(
+    getEncryptionSecretMaterial(c),
+    getTakaPulseEnvFallback(c)
+  );
+
+  const result = await repo.processTakaPulseWebhook({
+    invoiceRef,
+    transactionId,
+    provider,
+    reportedAmount,
+    takaPulseConfig,
+    webhookEndpointUrl: `${origin}/api/webhooks/takapulse`,
+  });
+
+  if (!result.ok) {
+    return c.json({ ok: false, error: result.error }, result.code as 400 | 404 | 409 | 422 | 502);
+  }
+
+  return c.json({
+    ok: true,
+    verified: true,
+    idempotent: Boolean(result.idempotent),
+    invoice_id: result.invoice?.id,
+    track_id: result.invoice?.track_id,
+    status: result.invoice?.status,
+    trx_id: result.invoice?.matched_trx_id,
+  });
 });
 
 apiApp.post('/public/demo-invoice', async (c: Context<HonoAppEnv>) => {
@@ -679,11 +912,16 @@ apiApp.post('/public/demo-invoice', async (c: Context<HonoAppEnv>) => {
     expiresInMinutes: parsed.data.expires_in_minutes,
   });
 
+  const gatewaySettings = await repo.getGatewaySettings();
+  const baseUrl = resolveSiteOrigin(c, gatewaySettings.site_url);
+  const externalCheckoutUrl = await initiateTakaPulseCheckoutSession(c, repo, invoice, baseUrl);
+
   return c.json(
     {
       ok: true,
       invoice,
       checkout_path: `/pay/${invoice.id}`,
+      external_checkout_url: externalCheckoutUrl,
     },
     201
   );
@@ -1124,6 +1362,101 @@ apiApp.patch('/admin/settings', async (c: Context<HonoAppEnv>) => {
     google_client_secret_enc: encryptedGoogleSecret,
     clear_google_client_secret: parsed.data.clear_google_client_secret,
   });
+
+  return c.json({ ok: true, settings: updated });
+});
+
+apiApp.get('/admin/payment-settings', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+  const repo = getRepo(c);
+  const settings = await repo.getPaymentGatewaySettingsAdmin(getTakaPulseEnvFallback(c));
+  return c.json({ ok: true, settings });
+});
+
+apiApp.post('/admin/payment-settings', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON body.' }, 400);
+  }
+
+  const parsed = adminPaymentSettingsSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Invalid payment gateway settings payload.', details: parsed.error.issues }, 400);
+  }
+
+  const rawBaseUrl = parsed.data.takapulse_base_url.trim().replace(/\/+$/, '');
+  let normalizedBaseUrl = '';
+  if (rawBaseUrl) {
+    const urlCheck = validateSafeExternalUrl(rawBaseUrl);
+    if (!urlCheck.ok) {
+      return c.json({ ok: false, error: `Invalid App Base URL: ${urlCheck.error}` }, 400);
+    }
+    normalizedBaseUrl = urlCheck.url.replace(/\/+$/, '');
+  }
+
+  if (parsed.data.takapulse_enabled && !normalizedBaseUrl) {
+    return c.json(
+      { ok: false, error: 'Enter a valid App Base URL before enabling TakaPulse.' },
+      400
+    );
+  }
+
+  const repo = getRepo(c);
+  const currentSettings = await repo.getPaymentGatewaySettingsAdmin(getTakaPulseEnvFallback(c));
+  const incomingBrandKey = parsed.data.takapulse_brand_key?.trim() || '';
+  if (
+    parsed.data.takapulse_enabled &&
+    !incomingBrandKey &&
+    (parsed.data.clear_takapulse_brand_key || !currentSettings.has_brand_key)
+  ) {
+    return c.json(
+      { ok: false, error: 'Provide a Brand Key before enabling TakaPulse.' },
+      400
+    );
+  }
+
+  const bkashErr = validateOptionalBdNumber(parsed.data.manual_bkash_number, 'bKash');
+  if (bkashErr) return c.json({ ok: false, error: bkashErr }, 400);
+
+  const nagadErr = validateOptionalBdNumber(parsed.data.manual_nagad_number, 'Nagad');
+  if (nagadErr) return c.json({ ok: false, error: nagadErr }, 400);
+
+  const rocketErr = validateOptionalBdNumber(parsed.data.manual_rocket_number, 'Rocket');
+  if (rocketErr) return c.json({ ok: false, error: rocketErr }, 400);
+
+  let encryptedBrandKey: string | undefined;
+  if (incomingBrandKey.length > 0) {
+    encryptedBrandKey = await encryptSettingSecret(
+      incomingBrandKey,
+      getEncryptionSecretMaterial(c)
+    );
+  }
+
+  const updated = await repo.updatePaymentGatewaySettings(
+    {
+      takapulse_enabled: parsed.data.takapulse_enabled,
+      takapulse_base_url: normalizedBaseUrl,
+      takapulse_brand_key_enc: encryptedBrandKey,
+      clear_takapulse_brand_key: parsed.data.clear_takapulse_brand_key,
+      manual_bkash_enabled: parsed.data.manual_bkash_enabled,
+      manual_bkash_number: parsed.data.manual_bkash_number,
+      manual_nagad_enabled: parsed.data.manual_nagad_enabled,
+      manual_nagad_number: parsed.data.manual_nagad_number,
+      manual_rocket_enabled: parsed.data.manual_rocket_enabled,
+      manual_rocket_number: parsed.data.manual_rocket_number,
+    },
+    getTakaPulseEnvFallback(c)
+  );
 
   return c.json({ ok: true, settings: updated });
 });
