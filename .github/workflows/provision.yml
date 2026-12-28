@@ -15,6 +15,11 @@ on:
         description: Dynamic Master Control Panel origin URL
         required: true
         type: string
+      release_tag:
+        description: Git tag or branch to deploy, e.g. v1.0.0
+        required: false
+        default: "main"
+        type: string
 
 permissions:
   contents: read
@@ -26,8 +31,21 @@ jobs:
     timeout-minutes: 15
 
     steps:
+      - name: Log selected release tag
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || 'main' }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+            echo "ERROR: Invalid release_tag format" >&2
+            exit 1
+          fi
+          echo "Selected release_tag: ${RELEASE_TAG}"
+
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || 'main' }}
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4

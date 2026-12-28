@@ -27,6 +27,7 @@ import {
 } from '../security';
 import { isValidBep20Address, normalizeTxHash, normalizeWalletAddress } from '../bep20';
 import { buildSampleSmsBody, parseBangladeshMfsSms } from '../sms-parser';
+import releasesData from '../../src/data/releases.json';
 import type { HonoAppEnv, PaymentProvider } from '../types';
 
 const providerSchema = z.enum(['bkash', 'nagad', 'rocket']);
@@ -412,10 +413,28 @@ apiApp.use('*', async (c: Context<HonoAppEnv>, next) => {
   const requestId = generateShortId('req');
   c.set('requestId', requestId);
   await next();
-  c.header('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  c.header('Pragma', 'no-cache');
-  c.header('Expires', '0');
+  if (c.req.path !== '/api/releases' && c.req.path !== '/api/releases/') {
+    c.header('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    c.header('Pragma', 'no-cache');
+    c.header('Expires', '0');
+  }
   c.header('X-Request-Id', requestId);
+});
+
+apiApp.options('/releases', (c: Context<HonoAppEnv>) => {
+  c.header('Access-Control-Allow-Origin', '*');
+  c.header('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  c.header('Access-Control-Allow-Headers', 'Content-Type');
+  c.header('Cache-Control', 'public, max-age=300');
+  return c.body(null, 204);
+});
+
+apiApp.get('/releases', (c: Context<HonoAppEnv>) => {
+  c.header('Access-Control-Allow-Origin', '*');
+  c.header('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  c.header('Access-Control-Allow-Headers', 'Content-Type');
+  c.header('Cache-Control', 'public, max-age=300');
+  return c.json(releasesData, 200);
 });
 
 apiApp.get('/health', async (c: Context<HonoAppEnv>) => {

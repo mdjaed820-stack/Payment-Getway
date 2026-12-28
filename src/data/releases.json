@@ -1,0 +1,56 @@
+{
+  "project": "TakaPulse",
+  "latest_version": "v1.3.0",
+  "updated_at": "2026-12-28",
+  "releases": [
+    {
+      "version": "v1.3.0",
+      "date": "2026-12-28",
+      "title": "Dynamic Payment Gateways & White-Label Control",
+      "badge": "LATEST",
+      "highlights": [
+        "Added dynamic TakaPulse Auto Gateway and customizable bKash, Nagad, and Rocket manual fallback controls directly in Admin Settings.",
+        "Introduced automatic live domain detection for checkout callbacks, webhook URLs, OAuth redirects, and copyable cURL documentation.",
+        "Added full White-Label Site Branding with custom site name, tagline, logo upload, and dynamic browser favicon support.",
+        "Launched a 1-click Admin Release Checker banner for seamless workspace version updates with zero downtime.",
+        "Enhanced checkout and settings reliability backed by Fast Sync and our 24/7 Live Engine."
+      ]
+    },
+    {
+      "version": "v1.2.0",
+      "date": "2026-12-22",
+      "title": "USDT BEP20 Checkout & Instant On-Chain Verification",
+      "badge": "MAJOR",
+      "highlights": [
+        "Added native USDT BEP20 checkout support alongside bKash, Nagad, and Rocket Personal Send Money.",
+        "Built instant transaction hash verification with 1-tap wallet copy, scannable QR codes, and duplicate-hash replay protection.",
+        "Added live USDT-to-BDT exchange rate and receiving wallet configuration in the Admin Workspace.",
+        "Upgraded all merchant cards, invoice tables, and dashboards with smooth 60fps scroll animations and refined mobile navigation."
+      ]
+    },
+    {
+      "version": "v1.1.0",
+      "date": "2026-12-10",
+      "title": "Multi-Store API Keys & Smart Traffic Shield",
+      "badge": "STABLE",
+      "highlights": [
+        "Enabled isolated store API keys so multiple websites can share one Android SMS forwarder cleanly.",
+        "Added Smart Traffic Shield with automatic cooldown throttling and blacklist protection against repeated invalid TrxID attempts.",
+        "Added signed webhook delivery logs with payload previews and 1-click instant retry for failed notifications.",
+        "Introduced Google Sign-In alongside password authentication for faster merchant workspace access."
+      ]
+    },
+    {
+      "version": "v1.0.0",
+      "date": "2026-11-28",
+      "title": "TakaPulse Core Gateway & SMS Auto-Verifier",
+      "badge": "STABLE",
+      "highlights": [
+        "Launched hosted instant checkout for bKash, Nagad, and Rocket Personal Send Money with zero gateway commission.",
+        "Built automatic SMS template parsing for TrxID, exact BDT amount, and sender number extraction.",
+        "Released real-time Cloud Database invoice tracking, device heartbeat monitoring, and manual approval fallback.",
+        "Delivered a complete Merchant Dashboard with daily and monthly verified revenue summaries."
+      ]
+    }
+  ]
+}
