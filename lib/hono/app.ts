@@ -826,7 +826,10 @@ apiApp.get('/public/payment-methods', async (c: Context<HonoAppEnv>) => {
 });
 
 apiApp.get('/public/invoices/:invoiceId', async (c: Context<HonoAppEnv>) => {
-  const invoiceId = c.req.param('invoiceId');
+  const invoiceId = c.req.param('invoiceId')?.trim();
+  if (!invoiceId) {
+    return c.json({ ok: false, error: 'Missing invoiceId.' }, 400);
+  }
   const repo = getRepo(c);
   const invoice = await repo.getPublicInvoice(invoiceId, getTakaPulseEnvFallback(c));
   if (!invoice) {
@@ -836,7 +839,10 @@ apiApp.get('/public/invoices/:invoiceId', async (c: Context<HonoAppEnv>) => {
 });
 
 apiApp.post('/public/invoices/:invoiceId/takapulse', async (c: Context<HonoAppEnv>) => {
-  const invoiceId = c.req.param('invoiceId');
+  const invoiceId = c.req.param('invoiceId')?.trim();
+  if (!invoiceId) {
+    return c.json({ ok: false, error: 'Missing invoiceId.' }, 400);
+  }
   const repo = getRepo(c);
   const invoice = await repo.getPublicInvoice(invoiceId, getTakaPulseEnvFallback(c));
   if (!invoice) {
@@ -1072,7 +1078,10 @@ apiApp.post('/merchant/api-keys', async (c: Context<HonoAppEnv>) => {
 });
 
 apiApp.delete('/merchant/api-keys/:id', async (c: Context<HonoAppEnv>) => {
-  const keyId = c.req.param('id');
+  const keyId = c.req.param('id')?.trim();
+  if (!keyId) {
+    return c.json({ ok: false, error: 'Missing API key id.' }, 400);
+  }
   const repo = getRepo(c);
   const revoked = await repo.revokeApiKey(DEFAULT_MERCHANT_ID, keyId);
   if (!revoked) {
@@ -1082,7 +1091,10 @@ apiApp.delete('/merchant/api-keys/:id', async (c: Context<HonoAppEnv>) => {
 });
 
 apiApp.post('/merchant/webhooks/:id/resend', async (c: Context<HonoAppEnv>) => {
-  const webhookId = c.req.param('id');
+  const webhookId = c.req.param('id')?.trim();
+  if (!webhookId) {
+    return c.json({ ok: false, error: 'Missing webhook id.' }, 400);
+  }
   const repo = getRepo(c);
   const result = await repo.resendWebhook(DEFAULT_MERCHANT_ID, webhookId);
   if (!result.ok) {
@@ -1115,7 +1127,10 @@ apiApp.post('/merchant/devices', async (c: Context<HonoAppEnv>) => {
 });
 
 apiApp.post('/merchant/devices/:id/rotate', async (c: Context<HonoAppEnv>) => {
-  const deviceId = c.req.param('id');
+  const deviceId = c.req.param('id')?.trim();
+  if (!deviceId) {
+    return c.json({ ok: false, error: 'Missing device id.' }, 400);
+  }
   const repo = getRepo(c);
   const rotated = await repo.rotateDeviceToken(DEFAULT_MERCHANT_ID, deviceId);
   if (!rotated) {
@@ -1125,7 +1140,10 @@ apiApp.post('/merchant/devices/:id/rotate', async (c: Context<HonoAppEnv>) => {
 });
 
 apiApp.post('/merchant/devices/:id/simulate-sms', async (c: Context<HonoAppEnv>) => {
-  const deviceId = c.req.param('id');
+  const deviceId = c.req.param('id')?.trim();
+  if (!deviceId) {
+    return c.json({ ok: false, error: 'Missing device id.' }, 400);
+  }
   let body: unknown;
   try {
     body = await c.req.json();
@@ -1264,7 +1282,10 @@ apiApp.post('/admin/sms/:id/match', async (c: Context<HonoAppEnv>) => {
   }
 
   const parsed = adminManualMatchSchema.safeParse(body);
-  const smsId = c.req.param('id');
+  const smsId = c.req.param('id')?.trim();
+  if (!smsId) {
+    return c.json({ ok: false, error: 'Missing SMS id.' }, 400);
+  }
   const repo = getRepo(c);
   const result = await repo.manualApproveSmsAdmin(
     smsId,
@@ -1295,7 +1316,10 @@ apiApp.patch('/admin/devices/:id/status', async (c: Context<HonoAppEnv>) => {
     return c.json({ ok: false, error: 'Invalid status value.' }, 400);
   }
 
-  const deviceId = c.req.param('id');
+  const deviceId = c.req.param('id')?.trim();
+  if (!deviceId) {
+    return c.json({ ok: false, error: 'Missing device id.' }, 400);
+  }
   const repo = getRepo(c);
   const updated = await repo.setDeviceStatusAdmin(deviceId, parsed.data.status);
   if (!updated) {
@@ -1341,7 +1365,10 @@ apiApp.delete('/admin/blacklist/:id', async (c: Context<HonoAppEnv>) => {
   }
   c.set('adminAuthenticated', true);
 
-  const id = c.req.param('id');
+  const id = c.req.param('id')?.trim();
+  if (!id) {
+    return c.json({ ok: false, error: 'Missing blacklist entry id.' }, 400);
+  }
   const repo = getRepo(c);
   const removed = await repo.removeBlacklistEntry(id);
   if (!removed) {
