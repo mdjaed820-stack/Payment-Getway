@@ -51,7 +51,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Fetch & mask deployment context
         id: context
@@ -127,7 +126,7 @@ jobs:
         id: build
         run: |
           set -euo pipefail
-          npm ci --legacy-peer-deps || npm install --legacy-peer-deps
+          npm install --legacy-peer-deps
           npm run build
 
       - name: Provision D1 database & apply migrations

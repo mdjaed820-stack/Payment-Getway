@@ -69,6 +69,8 @@ export interface HonoBindings {
   DEPLOYMENT_UPDATE_TOKEN?: string;
   TAKAPULSE_BASE_URL?: string;
   TAKAPULSE_BRAND_KEY?: string;
+  ZXSTUDIO_API_URL?: string;
+  ZXSTUDIO_BRIDGE_SECRET?: string;
 }
 
 export interface HonoVariables {
@@ -386,4 +388,28 @@ export interface AdminUpdateStatusResponse {
   latest_version?: string;
   release_notes?: string;
   published_at?: string;
+}
+
+export type ApkBuildStatus = 'idle' | 'queued' | 'building' | 'ready' | 'failed';
+
+export interface ApkBuildStateRecord {
+  status: ApkBuildStatus;
+  build_id: string;
+  app_name: string;
+  package_suffix: string;
+  logo_url: string;
+  base_url: string;
+  download_url: string;
+  error_message: string;
+  requested_at: string;
+  updated_at: string;
+}
+
+export interface ApkStatusResponse {
+  ok: boolean;
+  configured: boolean;
+  base_url: string;
+  brand_key_configured: boolean;
+  brand_key_masked: string;
+  build: ApkBuildStateRecord;
 }

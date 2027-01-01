@@ -48,6 +48,7 @@ import HighlightText from '@/components/HighlightText';
 import PageTransition from '@/components/PageTransition';
 import ScrollReveal from '@/components/ScrollReveal';
 import { useToast } from '@/components/ToastProvider';
+import BrandedApkBuilderCard from '@/components/admin/BrandedApkBuilderCard';
 import { formatUsdt, isValidBep20Address, USDT_BEP20_CONTRACT, USDT_BEP20_NETWORK } from '@/lib/bep20';
 import { formatBdt, formatRelativeTime, PROVIDER_META } from '@/lib/sms-parser';
 import type {
@@ -2690,6 +2691,21 @@ export default function AdminWorkspaceClient() {
                             </div>
                           </form>
                         </section>
+                      </ScrollReveal>
+
+                      {/* 1b. Branded SMS Radar APK Builder */}
+                      <ScrollReveal delayMs={30}>
+                        <BrandedApkBuilderCard
+                          token={token}
+                          brandName={siteName}
+                          fallbackBaseUrl={
+                            takapulseBaseUrl.trim().replace(/\/+$/, '') ||
+                            siteUrl.trim().replace(/\/+$/, '') ||
+                            resolvedOrigin
+                          }
+                          brandLogoUrl={logoUrl}
+                          paymentSettingsVersion={`${paymentSettingsUpdatedAt}:${hasTakapulseBrandKey ? '1' : '0'}:${takapulseBaseUrl}`}
+                        />
                       </ScrollReveal>
 
                       {/* 2. Google Login (OAuth 2.0) Settings */}

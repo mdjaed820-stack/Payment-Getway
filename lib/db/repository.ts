@@ -24,6 +24,8 @@ import type {
   AdminOverviewResponse,
   AdminPaymentSettingsPayload,
   ApiKeyRecord,
+  ApkBuildStateRecord,
+  ApkBuildStatus,
   AuthUserPayload,
   BlacklistEntryType,
   D1DatabaseLike,
@@ -2068,6 +2070,66 @@ export class GatewayRepository {
 
     await this.upsertSettingsEntries(entries);
     return this.getPaymentGatewaySettingsAdmin(envFallback);
+  }
+
+  private createIdleApkBuildState(): ApkBuildStateRecord {
+    return {
+      status: 'idle',
+      build_id: '',
+      app_name: '',
+      package_suffix: '',
+      logo_url: '',
+      base_url: '',
+      download_url: '',
+      error_message: '',
+      requested_at: '',
+      updated_at: '',
+    };
+  }
+
+  async getApkBuildState(): Promise<ApkBuildStateRecord> {
+    const map = await this.getSettingsEntries(['apk_build_state']);
+    const raw = (map.apk_build_state?.value ?? '').trim();
+    if (!raw) {
+      return this.createIdleApkBuildState();
+    }
+    try {
+      const parsed = JSON.parse(raw) as Partial<ApkBuildStateRecord>;
+      const validStatuses: ApkBuildStatus[] = ['idle', 'queued', 'building', 'ready', 'failed'];
+      const status: ApkBuildStatus =
+        typeof parsed.status === 'string' && validStatuses.includes(parsed.status as ApkBuildStatus)
+          ? (parsed.status as ApkBuildStatus)
+          : 'idle';
+      return {
+        status,
+        build_id: typeof parsed.build_id === 'string' ? parsed.build_id : '',
+        app_name: typeof parsed.app_name === 'string' ? parsed.app_name : '',
+        package_suffix: typeof parsed.package_suffix === 'string' ? parsed.package_suffix : '',
+        logo_url: typeof parsed.logo_url === 'string' ? parsed.logo_url : '',
+        base_url: typeof parsed.base_url === 'string' ? parsed.base_url : '',
+        download_url: typeof parsed.download_url === 'string' ? parsed.download_url : '',
+        error_message: typeof parsed.error_message === 'string' ? parsed.error_message : '',
+        requested_at: typeof parsed.requested_at === 'string' ? parsed.requested_at : '',
+        updated_at: typeof parsed.updated_at === 'string' ? parsed.updated_at : map.apk_build_state?.updated_at ?? '',
+      };
+    } catch {
+      return this.createIdleApkBuildState();
+    }
+  }
+
+  async saveApkBuildState(next: ApkBuildStateRecord): Promise<ApkBuildStateRecord> {
+    const updated_at = nowIso();
+    const record: ApkBuildStateRecord = {
+      ...next,
+      updated_at,
+    };
+    await this.upsertSettingsEntries([
+      {
+        key: 'apk_build_state',
+        value: JSON.stringify(record),
+      },
+    ]);
+    return record;
   }
 
   async getPublicPaymentMethods(

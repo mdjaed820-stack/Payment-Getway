@@ -28,7 +28,7 @@ import {
 import { isValidBep20Address, normalizeTxHash, normalizeWalletAddress } from '../bep20';
 import { buildSampleSmsBody, parseBangladeshMfsSms } from '../sms-parser';
 import releasesData from '../../src/data/releases.json';
-import type { HonoAppEnv, PaymentProvider } from '../types';
+import type { ApkBuildStatus, HonoAppEnv, PaymentProvider } from '../types';
 
 const providerSchema = z.enum(['bkash', 'nagad', 'rocket']);
 const methodSchema = z.enum(['MFS', 'USDT_BEP20']);
@@ -156,6 +156,18 @@ const adminBlacklistSchema = z.object({
   value: z.string().trim().min(6).max(32),
   reason: z.string().trim().max(200).optional().default('Flagged by admin'),
 });
+
+const apkBuildRequestSchema = z.object({
+  app_name: z.string().trim().min(2).max(50),
+  logo_url: z.string().trim().max(500).optional().default(''),
+  package_suffix: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9]{2,32}$/, 'Package suffix must use 2–32 lowercase letters and numbers only.'),
+});
+
+const ZXSTUDIO_APK_REPO = 'mdjaed820-stack/takapulse-sms-apk';
 
 function isLocalHostname(hostname: string): boolean {
   const lower = hostname.toLowerCase();
@@ -318,6 +330,48 @@ function getTakaPulseEnvFallback(c: Context<HonoAppEnv>): { baseUrl: string; bra
     baseUrl: (c.env?.TAKAPULSE_BASE_URL ?? process.env.TAKAPULSE_BASE_URL ?? '').trim(),
     brandKey: (c.env?.TAKAPULSE_BRAND_KEY ?? process.env.TAKAPULSE_BRAND_KEY ?? '').trim(),
   };
+}
+
+function getZxStudioBridgeConfig(c: Context<HonoAppEnv>): { apiUrl: string; bridgeSecret: string } {
+  return {
+    apiUrl: (c.env?.ZXSTUDIO_API_URL ?? process.env.ZXSTUDIO_API_URL ?? '').trim().replace(/\/+$/, ''),
+    bridgeSecret: (c.env?.ZXSTUDIO_BRIDGE_SECRET ?? process.env.ZXSTUDIO_BRIDGE_SECRET ?? '').trim(),
+  };
+}
+
+function maskBrandKeyPreview(rawKey: string): string {
+  const key = rawKey.trim();
+  if (!key) return '';
+  if (key.length <= 8) return '••••••••';
+  return `${key.slice(0, 4)}••••••••${key.slice(-4)}`;
+}
+
+function normalizeApkBuildStatus(raw: unknown, fallback: ApkBuildStatus): ApkBuildStatus {
+  if (typeof raw !== 'string') return fallback;
+  const s = raw.trim().toLowerCase();
+  if (s === 'idle') return 'idle';
+  if (s === 'queued' || s === 'pending' || s === 'requested' || s === 'waiting' || s === 'dispatched') {
+    return 'queued';
+  }
+  if (s === 'building' || s === 'in_progress' || s === 'running' || s === 'processing') {
+    return 'building';
+  }
+  if (s === 'ready' || s === 'completed' || s === 'success' || s === 'succeeded' || s === 'done') {
+    return 'ready';
+  }
+  if (s === 'failed' || s === 'failure' || s === 'error' || s === 'cancelled' || s === 'canceled' || s === 'timed_out') {
+    return 'failed';
+  }
+  return fallback;
+}
+
+function extractSafeDownloadUrl(payload: Record<string, unknown>): string {
+  const candidate = String(
+    payload.download_url ?? payload.apk_url ?? payload.artifact_url ?? payload.url ?? ''
+  ).trim();
+  if (!candidate) return '';
+  const check = validateSafeExternalUrl(candidate);
+  return check.ok && check.url ? check.url : '';
 }
 
 function validateOptionalBdNumber(raw: string, label: string): string | null {
@@ -2129,6 +2183,303 @@ apiApp.post('/admin/trigger-update', async (c: Context<HonoAppEnv>) => {
         error: isTimeout
           ? 'Update request timed out. Please try again in a moment.'
           : 'Could not reach the update service right now. Please try again.',
+      },
+      isTimeout ? 504 : 502
+    );
+  }
+});
+
+// ============================================================
+// BRANDED SMS RADAR APK BUILDER PROXY (VIA ZXSTUDIO)
+// ============================================================
+
+apiApp.get('/apk/status', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+
+  const repo = getRepo(c);
+  const [gatewaySettings, tpConfig, storedBuild] = await Promise.all([
+    repo.getGatewaySettings(),
+    repo.getStoredTakaPulseConfig(getEncryptionSecretMaterial(c), getTakaPulseEnvFallback(c)),
+    repo.getApkBuildState(),
+  ]);
+
+  const resolvedBaseUrl = (tpConfig.baseUrl || resolveSiteOrigin(c, gatewaySettings.site_url)).replace(/\/+$/, '');
+  const { apiUrl, bridgeSecret } = getZxStudioBridgeConfig(c);
+  const configured = Boolean(apiUrl && bridgeSecret);
+
+  let currentBuild = storedBuild;
+  const requestedBuildId = c.req.query('build_id')?.trim() || currentBuild.build_id;
+
+  if (
+    configured &&
+    (currentBuild.status === 'queued' || currentBuild.status === 'building')
+  ) {
+    const bridgeUrlCheck = validateSafeExternalUrl(apiUrl);
+    if (bridgeUrlCheck.ok && bridgeUrlCheck.url) {
+      const statusUrl = new URL(`${bridgeUrlCheck.url.replace(/\/+$/, '')}/api/apk/status`);
+      statusUrl.searchParams.set('repo', ZXSTUDIO_APK_REPO);
+      if (requestedBuildId) statusUrl.searchParams.set('build_id', requestedBuildId);
+      if (currentBuild.package_suffix) {
+        statusUrl.searchParams.set('package_suffix', currentBuild.package_suffix);
+      }
+
+      try {
+        const upstream = await fetch(statusUrl.toString(), {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            'X-Bridge-Secret': bridgeSecret,
+          },
+          signal: AbortSignal.timeout(5000),
+          redirect: 'error',
+        });
+
+        if (upstream.ok) {
+          const payload = (await upstream.json()) as Record<string, unknown>;
+          const mappedStatus = normalizeApkBuildStatus(
+            payload.status ?? payload.state ?? payload.conclusion,
+            currentBuild.status
+          );
+          const safeDownload = extractSafeDownloadUrl(payload) || currentBuild.download_url;
+          const upstreamError =
+            mappedStatus === 'failed'
+              ? String(payload.error ?? payload.message ?? 'APK build failed on build service.').slice(0, 240)
+              : '';
+          const nextBuildId = String(payload.build_id ?? payload.id ?? payload.run_id ?? currentBuild.build_id).trim();
+
+          if (
+            mappedStatus !== currentBuild.status ||
+            safeDownload !== currentBuild.download_url ||
+            upstreamError !== currentBuild.error_message ||
+            nextBuildId !== currentBuild.build_id
+          ) {
+            currentBuild = await repo.saveApkBuildState({
+              ...currentBuild,
+              build_id: nextBuildId,
+              status: mappedStatus,
+              download_url: mappedStatus === 'ready' ? safeDownload : currentBuild.download_url,
+              error_message: upstreamError,
+            });
+          }
+        }
+      } catch {
+        // Keep last persisted status on transient network timeouts
+      }
+    }
+  }
+
+  return c.json({
+    ok: true,
+    configured,
+    base_url: resolvedBaseUrl,
+    brand_key_configured: Boolean(tpConfig.brandKey),
+    brand_key_masked: maskBrandKeyPreview(tpConfig.brandKey),
+    build: currentBuild,
+  });
+});
+
+apiApp.post('/apk/request-build', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON request body.' }, 400);
+  }
+
+  const parsed = apkBuildRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      {
+        ok: false,
+        error: parsed.error.issues[0]?.message || 'Provide a valid app name and package suffix.',
+      },
+      400
+    );
+  }
+
+  const { apiUrl, bridgeSecret } = getZxStudioBridgeConfig(c);
+  if (!apiUrl || !bridgeSecret) {
+    return c.json(
+      {
+        ok: false,
+        error: 'APK build service is not configured yet. Set ZXSTUDIO_API_URL and ZXSTUDIO_BRIDGE_SECRET in server environment settings.',
+      },
+      503
+    );
+  }
+
+  const bridgeUrlCheck = validateSafeExternalUrl(apiUrl);
+  if (!bridgeUrlCheck.ok || !bridgeUrlCheck.url) {
+    return c.json({ ok: false, error: 'Configured build service URL is invalid.' }, 502);
+  }
+
+  const repo = getRepo(c);
+  const [gatewaySettings, tpConfig] = await Promise.all([
+    repo.getGatewaySettings(),
+    repo.getStoredTakaPulseConfig(getEncryptionSecretMaterial(c), getTakaPulseEnvFallback(c)),
+  ]);
+
+  const resolvedBaseUrl = (tpConfig.baseUrl || resolveSiteOrigin(c, gatewaySettings.site_url)).replace(/\/+$/, '');
+  if (!resolvedBaseUrl) {
+    return c.json({ ok: false, error: 'Could not determine storefront base URL.' }, 400);
+  }
+
+  if (!tpConfig.brandKey) {
+    return c.json(
+      {
+        ok: false,
+        error: 'Configure and save your Brand Key in Payment Gateways before building a branded APK.',
+      },
+      400
+    );
+  }
+
+  let normalizedLogoUrl = parsed.data.logo_url.trim();
+  if (normalizedLogoUrl) {
+    if (normalizedLogoUrl.startsWith('/api/public/media/')) {
+      normalizedLogoUrl = `${resolvedBaseUrl}${normalizedLogoUrl}`;
+    }
+    const logoCheck = validateSafeExternalUrl(normalizedLogoUrl);
+    if (!logoCheck.ok || !logoCheck.url) {
+      return c.json(
+        {
+          ok: false,
+          error: 'Logo URL must be a valid public https:// PNG image link (or leave blank).',
+        },
+        400
+      );
+    }
+    normalizedLogoUrl = logoCheck.url;
+  }
+
+  const dispatchUrl = `${bridgeUrlCheck.url.replace(/\/+$/, '')}/api/apk/dispatch`;
+  const requestedAt = new Date().toISOString();
+
+  try {
+    const upstream = await fetch(dispatchUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-Bridge-Secret': bridgeSecret,
+      },
+      body: JSON.stringify({
+        repo: ZXSTUDIO_APK_REPO,
+        app_name: parsed.data.app_name,
+        base_url: resolvedBaseUrl,
+        brand_key: tpConfig.brandKey,
+        logo_url: normalizedLogoUrl,
+        package_suffix: parsed.data.package_suffix,
+      }),
+      signal: AbortSignal.timeout(10000),
+      redirect: 'error',
+    });
+
+    let upstreamPayload: Record<string, unknown> = {};
+    try {
+      const rawJson = await upstream.json();
+      if (rawJson && typeof rawJson === 'object' && !Array.isArray(rawJson)) {
+        upstreamPayload = rawJson as Record<string, unknown>;
+      }
+    } catch {
+      upstreamPayload = {};
+    }
+
+    if (!upstream.ok) {
+      const errorMsg = String(
+        upstreamPayload.error ??
+          upstreamPayload.message ??
+          'Could not queue the branded APK build right now. Please try again.'
+      ).slice(0, 240);
+
+      const failedBuild = await repo.saveApkBuildState({
+        status: 'failed',
+        build_id: String(upstreamPayload.build_id ?? upstreamPayload.id ?? '').trim(),
+        app_name: parsed.data.app_name,
+        package_suffix: parsed.data.package_suffix,
+        logo_url: normalizedLogoUrl,
+        base_url: resolvedBaseUrl,
+        download_url: '',
+        error_message: errorMsg,
+        requested_at: requestedAt,
+        updated_at: requestedAt,
+      });
+
+      return c.json(
+        {
+          ok: false,
+          error: errorMsg,
+          build: failedBuild,
+        },
+        502
+      );
+    }
+
+    const mappedStatus = normalizeApkBuildStatus(
+      upstreamPayload.status ?? upstreamPayload.state,
+      'queued'
+    );
+    const safeDownloadUrl = extractSafeDownloadUrl(upstreamPayload);
+    const buildId = String(
+      upstreamPayload.build_id ?? upstreamPayload.id ?? upstreamPayload.run_id ?? generateShortId('apk')
+    ).trim();
+
+    const savedBuild = await repo.saveApkBuildState({
+      status: mappedStatus,
+      build_id: buildId,
+      app_name: parsed.data.app_name,
+      package_suffix: parsed.data.package_suffix,
+      logo_url: normalizedLogoUrl,
+      base_url: resolvedBaseUrl,
+      download_url: mappedStatus === 'ready' ? safeDownloadUrl : '',
+      error_message: '',
+      requested_at: requestedAt,
+      updated_at: requestedAt,
+    });
+
+    return c.json(
+      {
+        ok: true,
+        configured: true,
+        base_url: resolvedBaseUrl,
+        brand_key_configured: true,
+        brand_key_masked: maskBrandKeyPreview(tpConfig.brandKey),
+        build: savedBuild,
+      },
+      202
+    );
+  } catch (err) {
+    const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    const errorMsg = isTimeout
+      ? 'Build service request timed out. Please try again in a moment.'
+      : 'Could not reach the APK build service right now. Please try again.';
+
+    const failedBuild = await repo.saveApkBuildState({
+      status: 'failed',
+      build_id: '',
+      app_name: parsed.data.app_name,
+      package_suffix: parsed.data.package_suffix,
+      logo_url: normalizedLogoUrl,
+      base_url: resolvedBaseUrl,
+      download_url: '',
+      error_message: errorMsg,
+      requested_at: requestedAt,
+      updated_at: requestedAt,
+    });
+
+    return c.json(
+      {
+        ok: false,
+        error: errorMsg,
+        build: failedBuild,
       },
       isTimeout ? 504 : 502
     );
