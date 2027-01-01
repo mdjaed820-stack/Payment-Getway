@@ -158,9 +158,16 @@ jobs:
           CURRENT_D1_ID="$CURRENT_D1_ID" node -e '
             const fs = require("fs");
             const template = fs.readFileSync("wrangler.template.toml", "utf8");
+            const rawHost = (process.env.CUSTOM_DOMAIN || "")
+              .trim()
+              .replace(/^https?:\/\//i, "")
+              .replace(/\/.*$/, "")
+              .replace(/:\d+$/, "");
+            const hostParts = rawHost.split(".").filter(Boolean);
+            const rootZone = hostParts.length >= 2 ? hostParts.slice(-2).join(".") : rawHost;
             const replacements = {
               "__WORKER_NAME__": process.env.WORKER_NAME || "",
-              "__CUSTOM_DOMAIN__": process.env.CUSTOM_DOMAIN || "",
+              "__CUSTOM_DOMAIN__": rawHost,
               "__D1_NAME__": process.env.D1_NAME || "",
               "__D1_ID__": process.env.CURRENT_D1_ID || "",
               "__DEPLOYMENT_ID__": process.env.DEPLOYMENT_ID || "",
@@ -170,6 +177,12 @@ jobs:
             let output = template;
             for (const [token, value] of Object.entries(replacements)) {
               output = output.split(token).join(value);
+            }
+            if (rawHost && rootZone) {
+              output = output.replace(
+                /^routes\s*=.*$/m,
+                `routes = [{ pattern = "${rawHost}", zone_name = "${rootZone}", custom_domain = true }]`
+              );
             }
             fs.writeFileSync("wrangler.toml", output, "utf8");
           '
