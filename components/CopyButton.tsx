@@ -8,6 +8,7 @@ interface CopyButtonProps {
   value: string;
   label?: string;
   copiedLabel?: string;
+  ariaLabel?: string;
   toastText?: string;
   className?: string;
   size?: 'sm' | 'md';
@@ -17,6 +18,7 @@ export default function CopyButton({
   value,
   label = 'Copy',
   copiedLabel = 'Copied!',
+  ariaLabel,
   toastText,
   className = '',
   size = 'sm',
@@ -51,7 +53,7 @@ export default function CopyButton({
     <button
       type="button"
       onClick={handleCopy}
-      aria-label={copied ? copiedLabel : `${label} ${value}`}
+      aria-label={ariaLabel || (copied ? copiedLabel : `${label} ${value}`.trim())}
       className={`inline-flex items-center justify-center gap-1.5 rounded-lg border font-semibold whitespace-nowrap shrink-0 transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 focus-visible:ring-offset-[#09090b] ${
         copied
           ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
@@ -59,7 +61,7 @@ export default function CopyButton({
       } ${sizeClass} ${className}`}
     >
       {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-      <span>{copied ? copiedLabel : label}</span>
+      {label ? <span>{copied ? copiedLabel : label}</span> : null}
     </button>
   );
 }
