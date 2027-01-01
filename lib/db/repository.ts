@@ -3737,6 +3737,7 @@ export class GatewayRepository {
   async getAdminOverview(): Promise<AdminOverviewResponse> {
     const settings = await this.getGatewaySettings();
     if (this.db) {
+      type FraudAttemptDbRow = Omit<FraudAttemptRecord, 'flagged'> & { flagged: number | boolean };
       const [usersRes, keysRes, devicesRes, smsRes, invRes, blkRes, frdRes, bepRes] = await Promise.all([
         this.db.prepare('SELECT * FROM users ORDER BY created_at DESC LIMIT 100').all<UserRecord>(),
         this.db.prepare('SELECT * FROM api_keys ORDER BY created_at DESC LIMIT 200').all<ApiKeyRecord>(),
@@ -3744,7 +3745,7 @@ export class GatewayRepository {
         this.db.prepare('SELECT * FROM sms_logs ORDER BY received_at DESC LIMIT 100').all<SmsLogRecord>(),
         this.db.prepare('SELECT * FROM invoices ORDER BY created_at DESC LIMIT 100').all<InvoiceRecord>(),
         this.db.prepare('SELECT * FROM fraud_blacklist ORDER BY created_at DESC LIMIT 100').all<FraudBlacklistRecord>(),
-        this.db.prepare('SELECT * FROM fraud_attempts ORDER BY created_at DESC LIMIT 60').all<FraudAttemptRecord & { flagged: number }>(),
+        this.db.prepare('SELECT * FROM fraud_attempts ORDER BY created_at DESC LIMIT 60').all<FraudAttemptDbRow>(),
         this.db.prepare('SELECT * FROM used_bep20_txs ORDER BY verified_at DESC LIMIT 60').all<UsedBep20TxRecord>(),
       ]);
 
@@ -3755,7 +3756,7 @@ export class GatewayRepository {
         smsRes.results,
         invRes.results,
         blkRes.results,
-        frdRes.results.map((r) => ({ ...r, flagged: Boolean(r.flagged) })),
+        frdRes.results.map((r: FraudAttemptDbRow): FraudAttemptRecord => ({ ...r, flagged: Boolean(r.flagged) })),
         settings,
         bepRes.results
       );
