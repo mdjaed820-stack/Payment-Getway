@@ -5,6 +5,10 @@ compatibility_flags = ["nodejs_compat"]
 
 routes = [{ pattern = "__CUSTOM_DOMAIN__", custom_domain = true }]
 
+[assets]
+directory = "out"
+binding = "ASSETS"
+
 [[d1_databases]]
 binding = "DB"
 migrations_dir = "migrations"

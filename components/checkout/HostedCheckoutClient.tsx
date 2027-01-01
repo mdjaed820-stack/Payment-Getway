@@ -22,8 +22,9 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import QRCode from 'qrcode';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatUsdt } from '@/lib/bep20';
 import { BrandMark, useBranding } from '@/components/BrandingProvider';
 import PageTransition from '@/components/PageTransition';
@@ -214,6 +215,20 @@ function formatReceiptDate(iso: string | null): string {
 }
 
 export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClientProps) {
+  const pathname = usePathname();
+  const effectiveInvoiceId = useMemo(() => {
+    if (pathname && pathname.startsWith('/pay/')) {
+      const segment = pathname.slice('/pay/'.length).split('/')[0];
+      if (segment) {
+        try {
+          return decodeURIComponent(segment);
+        } catch {
+          return segment;
+        }
+      }
+    }
+    return invoiceId;
+  }, [pathname, invoiceId]);
   const prefersReduced = useReducedMotion();
   const { showToast } = useToast();
   const { branding } = useBranding();
@@ -242,7 +257,7 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
     setLoading(true);
     setError('');
     try {
-      const res = await fetch(`/api/public/invoices/${encodeURIComponent(invoiceId)}`, {
+      const res = await fetch(`/api/public/invoices/${encodeURIComponent(effectiveInvoiceId)}`, {
         cache: 'no-store',
       });
       const json = await res.json();
@@ -261,7 +276,7 @@ export default function HostedCheckoutClient({ invoiceId }: HostedCheckoutClient
     } finally {
       setLoading(false);
     }
-  }, [invoiceId]);
+  }, [effectiveInvoiceId]);
 
   useEffect(() => {
     fetchInvoice();

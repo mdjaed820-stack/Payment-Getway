@@ -50,7 +50,12 @@ export interface R2BucketLike {
   get(key: string): Promise<R2ObjectBodyLike | null>;
 }
 
+export interface AssetsFetcherLike {
+  fetch(input: Request | URL | string, init?: RequestInit): Promise<Response>;
+}
+
 export interface HonoBindings {
+  ASSETS?: AssetsFetcherLike;
   DB?: D1DatabaseLike;
   MEDIA_BUCKET?: R2BucketLike;
   ADMIN_PASSCODE?: string;

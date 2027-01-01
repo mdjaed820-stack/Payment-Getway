@@ -127,7 +127,24 @@ jobs:
         run: |
           set -euo pipefail
           npm install --legacy-peer-deps
-          npm run build
+          rm -rf .next out
+          # Exclude local Next.js API route handler during static export; Cloudflare Worker serves /api/* via Hono
+          API_BACKUP="$(mktemp -d)/api"
+          restore_api() {
+            if [[ -d "$API_BACKUP" && ! -d "app/api" ]]; then
+              mv "$API_BACKUP" "app/api"
+            fi
+          }
+          trap restore_api EXIT
+          if [[ -d "app/api" ]]; then
+            mv "app/api" "$API_BACKUP"
+          fi
+          CF_STATIC_EXPORT=1 npm run build
+          restore_api
+          if [[ ! -f "out/index.html" ]]; then
+            echo "ERROR: Static frontend export out/index.html was not generated" >&2
+            exit 1
+          fi
 
       - name: Provision D1 database & apply migrations
         id: d1
