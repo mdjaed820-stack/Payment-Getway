@@ -1379,7 +1379,7 @@ export default function AdminWorkspaceClient() {
                           </span>
                         </div>
                         <p className="mt-2 font-mono text-2xl font-bold text-white tabular-nums">
-                          <AnimatedCounter value={data.totals.global_verified_bdt} mode="bdt" />
+                          <AnimatedCounter value={data.totals.global_verified_bdt} format="bdt" />
                         </p>
                         <p className="mt-0.5 text-xs text-zinc-500">All connected merchant sites</p>
                       </div>

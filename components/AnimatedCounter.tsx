@@ -6,6 +6,7 @@ import { formatBdt } from '@/lib/sms-parser';
 interface AnimatedCounterProps {
   value: number;
   format?: 'bdt' | 'number';
+  mode?: 'bdt' | 'number';
   prefix?: string;
   suffix?: string;
   durationMs?: number;
@@ -19,6 +20,7 @@ interface AnimatedCounterProps {
 export default function AnimatedCounter({
   value,
   format = 'number',
+  mode,
   prefix = '',
   suffix = '',
   durationMs = 520,
@@ -96,8 +98,9 @@ export default function AnimatedCounter({
     };
   }, [value, durationMs]);
 
+  const resolvedFormat = mode ?? format;
   const formatted =
-    format === 'bdt'
+    resolvedFormat === 'bdt'
       ? formatBdt(displayValue)
       : `${prefix}${new Intl.NumberFormat('en-US').format(displayValue)}${suffix}`;
 
