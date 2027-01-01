@@ -16,7 +16,7 @@ function hexToBytes(hex: string): Uint8Array {
 }
 
 export async function sha256Hex(input: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', textEncoder.encode(input));
+  const digest = await crypto.subtle.digest('SHA-256', textEncoder.encode(input) as BufferSource);
   return bytesToHex(new Uint8Array(digest));
 }
 
@@ -25,12 +25,12 @@ export async function signWebhookPayload(payload: string, secret: string, timest
   const signedMessage = `${ts}.${payload}`;
   const key = await crypto.subtle.importKey(
     'raw',
-    textEncoder.encode(secret),
+    textEncoder.encode(secret) as BufferSource,
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign']
   );
-  const sigBuffer = await crypto.subtle.sign('HMAC', key, textEncoder.encode(signedMessage));
+  const sigBuffer = await crypto.subtle.sign('HMAC', key, textEncoder.encode(signedMessage) as BufferSource);
   return `t=${ts},v1=${bytesToHex(new Uint8Array(sigBuffer))}`;
 }
 
@@ -62,13 +62,13 @@ export async function hashPasscode(passcode: string): Promise<string> {
   crypto.getRandomValues(salt);
   const keyMaterial = await crypto.subtle.importKey(
     'raw',
-    textEncoder.encode(passcode),
+    textEncoder.encode(passcode) as BufferSource,
     { name: 'PBKDF2' },
     false,
     ['deriveBits']
   );
   const derived = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: salt as BufferSource, iterations: 100000, hash: 'SHA-256' },
     keyMaterial,
     256
   );
@@ -88,13 +88,13 @@ export async function verifyPasscode(passcode: string, encodedHash: string): Pro
   const expectedHex = parts[3];
   const keyMaterial = await crypto.subtle.importKey(
     'raw',
-    textEncoder.encode(passcode),
+    textEncoder.encode(passcode) as BufferSource,
     { name: 'PBKDF2' },
     false,
     ['deriveBits']
   );
   const derived = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt, iterations, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: salt as BufferSource, iterations, hash: 'SHA-256' },
     keyMaterial,
     256
   );
@@ -214,7 +214,7 @@ async function deriveAesGcmKey(secretMaterial?: string): Promise<CryptoKey> {
     process.env.SETTINGS_ENCRYPTION_KEY?.trim() ||
     process.env.ADMIN_PASSCODE?.trim() ||
     getSessionSigningSecret();
-  const keyBytes = await crypto.subtle.digest('SHA-256', textEncoder.encode(`takapulse:aesgcm:v1:${source}`));
+  const keyBytes = await crypto.subtle.digest('SHA-256', textEncoder.encode(`takapulse:aesgcm:v1:${source}`) as BufferSource);
   return crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
 
@@ -224,9 +224,9 @@ export async function encryptSettingSecret(plaintext: string, secretMaterial?: s
   const key = await deriveAesGcmKey(secretMaterial);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encrypted = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
+    { name: 'AES-GCM', iv: iv as BufferSource },
     key,
-    textEncoder.encode(clean)
+    textEncoder.encode(clean) as BufferSource
   );
   return `enc_v1:${bytesToHex(iv)}:${bytesToHex(new Uint8Array(encrypted))}`;
 }
@@ -245,9 +245,9 @@ export async function decryptSettingSecret(encoded: string, secretMaterial?: str
     if (iv.length !== 12 || cipherBytes.length === 0) return '';
     const key = await deriveAesGcmKey(secretMaterial);
     const decrypted = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv },
+      { name: 'AES-GCM', iv: iv as BufferSource },
       key,
-      cipherBytes
+      cipherBytes as BufferSource
     );
     return textDecoder.decode(decrypted);
   } catch {
@@ -352,12 +352,12 @@ function fromBase64Url(b64url: string): string {
 async function hmacSha256Hex(message: string, secret: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     'raw',
-    textEncoder.encode(secret),
+    textEncoder.encode(secret) as BufferSource,
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign']
   );
-  const sig = await crypto.subtle.sign('HMAC', key, textEncoder.encode(message));
+  const sig = await crypto.subtle.sign('HMAC', key, textEncoder.encode(message) as BufferSource);
   return bytesToHex(new Uint8Array(sig));
 }
 
