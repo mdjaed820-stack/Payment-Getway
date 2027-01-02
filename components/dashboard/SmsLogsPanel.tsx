@@ -6,12 +6,14 @@ import CopyButton from '@/components/CopyButton';
 import HighlightText from '@/components/HighlightText';
 import ScrollReveal from '@/components/ScrollReveal';
 import { useToast } from '@/components/ToastProvider';
+import { formatClientFetchError, readApiJson } from '@/lib/http-client';
 import { formatBdt, formatRelativeTime, PROVIDER_META } from '@/lib/sms-parser';
 import type { PayDeviceRecord, PaymentProvider, SmsLogRecord, SmsStatus } from '@/lib/types';
 
 interface SmsLogsPanelProps {
   smsLogs: SmsLogRecord[];
   devices: Array<Omit<PayDeviceRecord, 'device_token_hash'>>;
+  canSimulateSms?: boolean;
   initialQuery?: string;
   onRefresh: () => Promise<void>;
 }
@@ -19,6 +21,7 @@ interface SmsLogsPanelProps {
 export default function SmsLogsPanel({
   smsLogs,
   devices,
+  canSimulateSms = false,
   initialQuery = '',
   onRefresh,
 }: SmsLogsPanelProps) {
@@ -34,6 +37,8 @@ export default function SmsLogsPanel({
   const [simDeviceId, setSimDeviceId] = useState(devices[0]?.id ?? '');
   const [simLoading, setSimLoading] = useState(false);
   const [simMessage, setSimMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState('');
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -66,6 +71,7 @@ export default function SmsLogsPanel({
     try {
       const res = await fetch(`/api/merchant/devices/${encodeURIComponent(targetDevice)}/simulate-sms`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider: simProvider,
@@ -74,20 +80,50 @@ export default function SmsLogsPanel({
           sender_number: simSender.trim() || undefined,
         }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setSimMessage({ type: 'err', text: data.error || 'Could not record test SMS.' });
+      const { data, errorText } = await readApiJson<{
+        ok?: boolean;
+        sms?: SmsLogRecord;
+        error?: string;
+      }>(res);
+      if (!res.ok || !data?.ok || !data.sms) {
+        setSimMessage({ type: 'err', text: errorText || `Could not record test SMS (HTTP ${res.status}).` });
         return;
       }
       setSimTrxId('');
-      const msg = `Received ${PROVIDER_META[data.sms.provider as PaymentProvider].shortLabel} TrxID ${data.sms.trx_id} (${formatBdt(data.sms.amount_bdt)}).`;
+      const meta = PROVIDER_META[data.sms.provider as PaymentProvider] ?? PROVIDER_META.bkash;
+      const msg = `Received ${meta.shortLabel} TrxID ${data.sms.trx_id} (${formatBdt(data.sms.amount_bdt)}).`;
       setSimMessage({ type: 'ok', text: msg });
       showToast(msg, 'success');
       await onRefresh();
-    } catch {
-      setSimMessage({ type: 'err', text: 'Network error while sending test SMS.' });
+    } catch (err) {
+      setSimMessage({ type: 'err', text: formatClientFetchError(err, 'sending test SMS') });
     } finally {
       setSimLoading(false);
+    }
+  }
+
+  async function handleSyncLogs() {
+    setSyncError('');
+    setSyncing(true);
+    try {
+      const res = await fetch('/api/sms', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      const { data, errorText } = await readApiJson<{
+        ok?: boolean;
+        sms_logs?: SmsLogRecord[];
+        error?: string;
+      }>(res);
+      if (!res.ok || !data?.ok) {
+        setSyncError(errorText || `Could not sync SMS logs (HTTP ${res.status}).`);
+        return;
+      }
+      await onRefresh();
+    } catch (err) {
+      setSyncError(formatClientFetchError(err, 'syncing SMS logs'));
+    } finally {
+      setSyncing(false);
     }
   }
 
@@ -106,9 +142,10 @@ export default function SmsLogsPanel({
 
   return (
     <div className="space-y-6">
-      {/* Live SMS Ingest Test Bar */}
-      <ScrollReveal>
-        <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-sm">
+      {/* Admin-only Live SMS Ingest Test Bar */}
+      {canSimulateSms ? (
+        <ScrollReveal>
+          <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 backdrop-blur-sm">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <div className="flex items-center gap-2">
@@ -212,8 +249,9 @@ export default function SmsLogsPanel({
               {simMessage.text}
             </p>
           ) : null}
-        </section>
-      </ScrollReveal>
+          </section>
+        </ScrollReveal>
+      ) : null}
 
       {/* SMS Logs Table & Quick Search Filter */}
       <ScrollReveal delayMs={60}>
@@ -302,15 +340,22 @@ export default function SmsLogsPanel({
 
               <button
                 type="button"
-                onClick={() => onRefresh()}
+                onClick={handleSyncLogs}
+                disabled={syncing}
                 aria-label="Refresh SMS logs"
-                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-zinc-200 hover:bg-white/[0.08] active:scale-[0.98] whitespace-nowrap"
+                className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 text-xs font-semibold text-zinc-200 hover:bg-white/[0.08] active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
               >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Sync</span>
+                <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
+                <span>{syncing ? 'Syncing...' : 'Sync'}</span>
               </button>
             </div>
           </div>
+
+          {syncError ? (
+            <div className="border-b border-rose-500/20 bg-rose-500/10 px-4 py-3 text-xs font-medium text-rose-300 sm:px-5">
+              {syncError}
+            </div>
+          ) : null}
 
           {filtered.length === 0 ? (
             <div className="px-6 py-12 text-center">
@@ -318,10 +363,12 @@ export default function SmsLogsPanel({
                 <Inbox className="h-7 w-7" aria-hidden="true" />
               </div>
               <p className="mt-3.5 font-display text-sm font-bold text-white">
-                No SMS records match your filter
+                {smsLogs.length === 0 ? 'No incoming SMS logs yet' : 'No SMS records match your filter'}
               </p>
               <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-zinc-400">
-                Try clearing your search keyword or push a test SMS above to inspect real-time TrxID matching.
+                {canSimulateSms
+                  ? 'Try clearing your search keyword or push a test SMS above to inspect real-time TrxID matching.'
+                  : 'Verified incoming mobile wallet alerts for your merchant account will stream here automatically.'}
               </p>
               {(query || providerFilter !== 'all' || statusFilter !== 'all') ? (
                 <button
@@ -367,8 +414,8 @@ export default function SmsLogsPanel({
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-1.5 text-zinc-200">
-                            <span className={`font-semibold ${PROVIDER_META[row.provider].accentText}`}>
-                              {PROVIDER_META[row.provider].shortLabel}
+                            <span className={`font-semibold ${(PROVIDER_META[row.provider] ?? PROVIDER_META.bkash).accentText}`}>
+                              {(PROVIDER_META[row.provider] ?? PROVIDER_META.bkash).shortLabel}
                             </span>
                             <span aria-hidden="true" className="text-zinc-700">·</span>
                             <span className="font-mono text-zinc-300">
@@ -409,8 +456,8 @@ export default function SmsLogsPanel({
                           <HighlightText text={row.trx_id} query={query} />
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
-                          <span className={`font-semibold ${PROVIDER_META[row.provider].accentText}`}>
-                            {PROVIDER_META[row.provider].shortLabel}
+                          <span className={`font-semibold ${(PROVIDER_META[row.provider] ?? PROVIDER_META.bkash).accentText}`}>
+                            {(PROVIDER_META[row.provider] ?? PROVIDER_META.bkash).shortLabel}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span className="font-mono text-zinc-300">

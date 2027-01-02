@@ -9,6 +9,7 @@ import HighlightText from '@/components/HighlightText';
 import ScrollReveal from '@/components/ScrollReveal';
 import { useToast } from '@/components/ToastProvider';
 import { formatUsdt } from '@/lib/bep20';
+import { formatClientFetchError, readApiJson } from '@/lib/http-client';
 import { formatBdt, formatRelativeTime, PROVIDER_META } from '@/lib/sms-parser';
 import type { InvoiceRecord, InvoiceStatus, PaymentMethod, PaymentProvider } from '@/lib/types';
 
@@ -93,14 +94,20 @@ export default function InvoicesPanel({
             expires_in_minutes: 45,
           };
 
-      const res = await fetch('/api/public/demo-invoice', {
+      const res = await fetch('/api/merchant/invoices', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setFeedback({ type: 'err', text: data.error || 'Could not create invoice.' });
+      const { data, errorText } = await readApiJson<{
+        ok?: boolean;
+        invoice?: InvoiceRecord;
+        checkout_path?: string;
+        error?: string;
+      }>(res);
+      if (!res.ok || !data?.ok || !data.invoice) {
+        setFeedback({ type: 'err', text: errorText || `Could not create invoice (HTTP ${res.status}).` });
         return;
       }
       setCustomerName('');
@@ -117,8 +124,8 @@ export default function InvoicesPanel({
       });
       showToast(msg, 'success');
       await onRefresh();
-    } catch {
-      setFeedback({ type: 'err', text: 'Network error while creating invoice.' });
+    } catch (err) {
+      setFeedback({ type: 'err', text: formatClientFetchError(err, 'creating invoice') });
     } finally {
       setCreating(false);
     }
@@ -434,8 +441,8 @@ export default function InvoicesPanel({
                           <span>USDT BEP20</span>
                         </span>
                       ) : (
-                        <span className={`font-semibold ${PROVIDER_META[inv.provider].accentText}`}>
-                          {PROVIDER_META[inv.provider].shortLabel}
+                        <span className={`font-semibold ${(PROVIDER_META[inv.provider] ?? PROVIDER_META.bkash).accentText}`}>
+                          {(PROVIDER_META[inv.provider] ?? PROVIDER_META.bkash).shortLabel}
                         </span>
                       )}
                       <span aria-hidden="true" className="text-zinc-700">·</span>

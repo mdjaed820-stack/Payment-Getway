@@ -8,6 +8,8 @@ import {
   Hammer,
   Info,
   KeyRound,
+  Link2,
+  Link2Off,
   Loader2,
   Package,
   RefreshCw,
@@ -108,8 +110,8 @@ export default function BrandedApkBuilderCard({
           headers: { Authorization: `Bearer ${token}` },
           cache: 'no-store',
         });
-        const json = (await res.json()) as ApkStatusResponse & { error?: string };
-        if (res.ok && json.ok) {
+        const json = (await res.json().catch(() => null)) as (ApkStatusResponse & { error?: string }) | null;
+        if (res.ok && json?.ok) {
           setStatusData(json);
           if (!initializedFormRef.current) {
             initializedFormRef.current = true;
@@ -229,16 +231,23 @@ export default function BrandedApkBuilderCard({
           package_suffix: cleanedSuffix,
         }),
       });
-      const json = (await res.json()) as Partial<ApkStatusResponse> & { error?: string };
+      const json = (await res.json().catch(() => ({}))) as Partial<ApkStatusResponse> & { error?: string };
 
       if (!res.ok || !json.ok) {
         if (json.build) {
           setStatusData((prev) =>
             prev
-              ? { ...prev, build: json.build! }
+              ? {
+                  ...prev,
+                  configured: json.configured ?? prev.configured,
+                  missing_env_vars: json.missing_env_vars ?? prev.missing_env_vars,
+                  build: json.build!,
+                }
               : {
                   ok: true,
                   configured: Boolean(json.configured),
+                  missing_env_vars: json.missing_env_vars,
+                  bridge_host: json.bridge_host,
                   base_url: json.base_url || fallbackBaseUrl,
                   brand_key_configured: Boolean(json.brand_key_configured),
                   brand_key_masked: json.brand_key_masked || '',
@@ -256,6 +265,8 @@ export default function BrandedApkBuilderCard({
         setStatusData({
           ok: true,
           configured: Boolean(json.configured ?? true),
+          missing_env_vars: json.missing_env_vars ?? statusData?.missing_env_vars ?? [],
+          bridge_host: json.bridge_host ?? statusData?.bridge_host ?? '',
           base_url: json.base_url || statusData?.base_url || fallbackBaseUrl,
           brand_key_configured: Boolean(json.brand_key_configured ?? true),
           brand_key_masked: json.brand_key_masked || statusData?.brand_key_masked || '',
@@ -281,6 +292,14 @@ export default function BrandedApkBuilderCard({
   const resolvedBaseUrl = (statusData?.base_url || fallbackBaseUrl || '').trim().replace(/\/+$/, '');
   const brandKeyConfigured = Boolean(statusData?.brand_key_configured);
   const brandKeyMasked = statusData?.brand_key_masked || '';
+  const bridgeConfigured = Boolean(statusData?.configured);
+  const missingBridgeVars =
+    statusData?.missing_env_vars && statusData.missing_env_vars.length > 0
+      ? statusData.missing_env_vars
+      : !bridgeConfigured
+        ? ['ZXSTUDIO_API_URL', 'ZXSTUDIO_BRIDGE_SECRET']
+        : [];
+  const bridgeHost = statusData?.bridge_host || '';
   const build = statusData?.build;
   const statusMeta = STATUS_META[activeBuildStatus];
   const isActiveJob = activeBuildStatus === 'queued' || activeBuildStatus === 'building';
@@ -306,6 +325,28 @@ export default function BrandedApkBuilderCard({
             <h2 className="font-display text-base font-bold text-white">
               Branded APK Builder
             </h2>
+            {!loadingStatus ? (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
+                  bridgeConfigured
+                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                    : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                }`}
+              >
+                {bridgeConfigured ? (
+                  <Link2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Link2Off className="h-3 w-3 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  {bridgeConfigured
+                    ? bridgeHost
+                      ? `Bridge Connected · ${bridgeHost}`
+                      : 'Bridge Connected'
+                    : 'Bridge Missing Env Vars'}
+                </span>
+              </span>
+            ) : null}
           </div>
           <p className="mt-1 text-xs text-zinc-400">
             White-Label Android SMS Radar · Secure Remote Build
@@ -337,6 +378,27 @@ export default function BrandedApkBuilderCard({
           </button>
         </div>
       </div>
+
+      {/* Missing Bridge Env Warning (Graceful Handling) */}
+      {!loadingStatus && !bridgeConfigured ? (
+        <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/[0.08] p-4">
+          <div className="flex items-start gap-2.5 text-xs">
+            <Link2Off className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="font-semibold text-amber-200">
+                APK Build Bridge Not Connected Yet
+              </p>
+              <p className="mt-1 leading-relaxed text-amber-100/80">
+                Set the missing server environment {missingBridgeVars.length === 1 ? 'variable' : 'variables'}{' '}
+                <span className="font-mono font-semibold text-white">
+                  {missingBridgeVars.join(', ')}
+                </span>{' '}
+                in your Cloudflare Worker secrets or server environment, then click <span className="font-semibold text-white">Check Status</span>. Everything else in TakaPulse continues working normally.
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Details Card */}
       <div className="mt-4 rounded-xl border border-indigo-500/20 bg-indigo-500/[0.06] p-4">
@@ -544,15 +606,15 @@ export default function BrandedApkBuilderCard({
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
           <p className="text-[11px] text-zinc-400">
-            {statusData && !statusData.configured
-              ? 'Build bridge requires ZXSTUDIO_API_URL and ZXSTUDIO_BRIDGE_SECRET in server environment.'
+            {!loadingStatus && !bridgeConfigured
+              ? `Missing server env: ${missingBridgeVars.join(', ')}`
               : 'Build credentials stay strictly on the server and are never exposed in the browser.'}
           </p>
 
           <button
             type="submit"
-            disabled={submitting || isActiveJob}
-            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-5 text-xs font-semibold text-white shadow-md shadow-indigo-500/25 transition-[filter,transform] duration-150 hover:brightness-110 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap shrink-0"
+            disabled={submitting || isActiveJob || (!loadingStatus && !bridgeConfigured)}
+            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-600 px-5 text-xs font-semibold text-white shadow-md shadow-indigo-500/25 transition-[filter,transform] duration-150 hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             {submitting || isActiveJob ? (
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -566,7 +628,9 @@ export default function BrandedApkBuilderCard({
                   ? activeBuildStatus === 'building'
                     ? 'Building APK...'
                     : 'Build Queued...'
-                  : 'Build My Branded APK'}
+                  : !loadingStatus && !bridgeConfigured
+                    ? 'Configure Bridge Env First'
+                    : 'Build My Branded APK'}
             </span>
           </button>
         </div>

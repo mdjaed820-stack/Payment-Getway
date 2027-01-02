@@ -37,10 +37,15 @@ export default function AuthPageClient({ mode }: AuthPageClientProps) {
 
   const popupRef = useRef<Window | null>(null);
   const pollTimerRef = useRef<number | null>(null);
+  const [nextPath, setNextPath] = useState('/dashboard');
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
+    const rawNext = (params.get('next') || '').trim();
+    if (rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.startsWith('/\\')) {
+      setNextPath(rawNext);
+    }
     const errParam = params.get('error');
     if (errParam) {
       const errorMessages: Record<string, string> = {
@@ -75,7 +80,7 @@ export default function AuthPageClient({ mode }: AuthPageClientProps) {
         popupRef.current = null;
         setGoogleBusy(false);
         showToast('Signed in with Google', 'success');
-        router.push('/dashboard');
+        router.push(nextPath);
       } else if (data.type === 'OAUTH_AUTH_ERROR') {
         clearPoll();
         popupRef.current = null;
@@ -89,7 +94,7 @@ export default function AuthPageClient({ mode }: AuthPageClientProps) {
       window.removeEventListener('message', onMessage);
       clearPoll();
     };
-  }, [router, showToast]);
+  }, [router, showToast, nextPath]);
 
   async function handleEmailSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -124,7 +129,7 @@ export default function AuthPageClient({ mode }: AuthPageClientProps) {
       }
 
       showToast(mode === 'signup' ? 'Account created! Welcome aboard.' : 'Welcome back!', 'success');
-      router.push('/dashboard');
+      router.push(nextPath);
     } catch {
       setError('Network error. Please try again.');
     } finally {
@@ -181,7 +186,7 @@ export default function AuthPageClient({ mode }: AuthPageClientProps) {
             if (meRes.ok && meJson.authenticated) {
               setGoogleBusy(false);
               showToast('Signed in with Google', 'success');
-              router.push('/dashboard');
+              router.push(nextPath);
               return;
             }
           } catch {
@@ -203,8 +208,8 @@ export default function AuthPageClient({ mode }: AuthPageClientProps) {
           <Link href="/" className="inline-flex items-center gap-2 hover:opacity-90 transition-opacity">
             <BrandMark size="md" showText />
           </Link>
-          <Link href="/dashboard" className="font-medium hover:text-white transition-colors">
-            Merchant Panel
+          <Link href="/docs" className="font-medium hover:text-white transition-colors">
+            API Docs
           </Link>
         </div>
 
@@ -410,8 +415,8 @@ export default function AuthPageClient({ mode }: AuthPageClientProps) {
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
               <span>Protected Sessions</span>
             </span>
-            <Link href="/admin" className="hover:text-zinc-200 transition-colors">
-              Admin Workspace
+            <Link href="/docs" className="hover:text-zinc-200 transition-colors">
+              Integration Docs
             </Link>
           </div>
         </PageTransition>

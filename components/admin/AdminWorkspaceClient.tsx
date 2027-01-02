@@ -5,7 +5,9 @@ import {
   ArrowUpCircle,
   Ban,
   Battery,
+  CalendarPlus,
   CheckCircle2,
+  Clock,
   Coins,
   CreditCard,
   Eye,
@@ -36,6 +38,7 @@ import {
   Wifi,
   WifiOff,
   X,
+  XCircle,
   Zap,
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -474,6 +477,110 @@ export default function AdminWorkspaceClient() {
       await loadAdminOverview(token);
     } catch {
       const msg = 'Network error while removing blacklist entry.';
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+    } finally {
+      setBusyRowId(null);
+    }
+  }
+
+  async function handleReviewSubscriptionPayment(
+    paymentId: string,
+    decision: 'approve' | 'reject',
+    trxId: string
+  ) {
+    if (!token) return;
+    setActionMsg(null);
+    setBusyRowId(paymentId);
+    try {
+      const res = await fetch(`/api/admin/subscriptions/${encodeURIComponent(paymentId)}/${decision}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({}),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = json.error || `Could not ${decision} subscription payment.`;
+        setActionMsg({ type: 'err', text: msg });
+        showToast(msg, 'error');
+        return;
+      }
+      const msg =
+        decision === 'approve'
+          ? `Approved TrxID ${trxId} and added +30 days to merchant plan.`
+          : `Rejected subscription payment TrxID ${trxId}.`;
+      setActionMsg({ type: 'ok', text: msg });
+      showToast(msg, decision === 'approve' ? 'success' : 'info');
+      await loadAdminOverview(token);
+    } catch {
+      const msg = `Network error while trying to ${decision} subscription payment.`;
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+    } finally {
+      setBusyRowId(null);
+    }
+  }
+
+  async function handleExtendMerchantPlan(merchantId: string, businessName: string, days = 30) {
+    if (!token) return;
+    setActionMsg(null);
+    setBusyRowId(`extend_${merchantId}`);
+    try {
+      const res = await fetch(`/api/admin/merchants/${encodeURIComponent(merchantId)}/extend-plan`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ days }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = json.error || 'Could not extend merchant plan.';
+        setActionMsg({ type: 'err', text: msg });
+        showToast(msg, 'error');
+        return;
+      }
+      const msg = `Extended ${businessName} by +${days} days.`;
+      setActionMsg({ type: 'ok', text: msg });
+      showToast(msg, 'success');
+      await loadAdminOverview(token);
+    } catch {
+      const msg = 'Network error extending merchant plan.';
+      setActionMsg({ type: 'err', text: msg });
+      showToast(msg, 'error');
+    } finally {
+      setBusyRowId(null);
+    }
+  }
+
+  async function handleExpireMerchantPlan(merchantId: string, businessName: string) {
+    if (!token) return;
+    setActionMsg(null);
+    setBusyRowId(`expire_${merchantId}`);
+    try {
+      const res = await fetch(`/api/admin/merchants/${encodeURIComponent(merchantId)}/expire-plan`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        const msg = json.error || 'Could not expire merchant plan.';
+        setActionMsg({ type: 'err', text: msg });
+        showToast(msg, 'error');
+        return;
+      }
+      const msg = `Marked ${businessName} plan as expired. Live API & checkout paused.`;
+      setActionMsg({ type: 'ok', text: msg });
+      showToast(msg, 'info');
+      await loadAdminOverview(token);
+    } catch {
+      const msg = 'Network error expiring merchant plan.';
       setActionMsg({ type: 'err', text: msg });
       showToast(msg, 'error');
     } finally {
@@ -1045,7 +1152,9 @@ export default function AdminWorkspaceClient() {
               const Icon = item.icon;
               const active = activeTab === item.id;
               const flagged = data?.totals.flagged_attempts ?? 0;
-              const showBadge = item.id === 'fraud' && flagged > 0;
+              const pendingPlans = data?.totals.pending_plan_payments ?? 0;
+              const showFraudBadge = item.id === 'fraud' && flagged > 0;
+              const showPlanBadge = item.id === 'merchants' && pendingPlans > 0;
               return (
                 <button
                   key={item.id}
@@ -1065,9 +1174,13 @@ export default function AdminWorkspaceClient() {
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                     {!sidebarCollapsed ? <span className="truncate">{item.label}</span> : null}
                   </span>
-                  {!sidebarCollapsed && showBadge ? (
+                  {!sidebarCollapsed && showFraudBadge ? (
                     <span className="rounded-full bg-rose-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-300 ring-1 ring-rose-500/30 tabular-nums">
                       {flagged}
+                    </span>
+                  ) : !sidebarCollapsed && showPlanBadge ? (
+                    <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300 ring-1 ring-amber-500/30 tabular-nums">
+                      {pendingPlans}
                     </span>
                   ) : null}
                 </button>
@@ -1780,113 +1893,290 @@ export default function AdminWorkspaceClient() {
                     </ScrollReveal>
                   ) : null}
 
-                  {/* TAB 3: Merchants & API Usage */}
+                  {/* TAB 3: Merchants, 30-Day Subscriptions & API Usage */}
                   {activeTab === 'merchants' ? (
-                    <ScrollReveal>
-                      <section className={`${ADMIN_CARD_CLASS} overflow-hidden`}>
-                        <div className="flex flex-col gap-3 border-b border-white/10 p-5 sm:flex-row sm:items-center sm:justify-between">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h2 className="font-display text-base font-bold text-white">
-                                Merchants &amp; Daily API Usage
-                              </h2>
-                              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-300 ring-1 ring-emerald-500/25">
-                                Verified
-                              </span>
+                    <div className="space-y-6">
+                      {/* Pending & Recent 30-Day Plan Renewal Payments */}
+                      <ScrollReveal>
+                        <section className={`${ADMIN_CARD_CLASS} overflow-hidden`}>
+                          <div className="flex flex-col gap-2 border-b border-white/10 p-5 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <h2 className="font-display text-base font-bold text-white">
+                                  30-Day Plan Renewal Approvals
+                                </h2>
+                                {(data.totals.pending_plan_payments ?? 0) > 0 ? (
+                                  <span className="font-mono text-xs font-semibold text-amber-300 tabular-nums">
+                                    · {data.totals.pending_plan_payments} pending review
+                                  </span>
+                                ) : (
+                                  <span className="font-mono text-xs font-medium text-emerald-400 tabular-nums">
+                                    · {data.totals.active_subscriptions ?? 0} active plans
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 text-xs text-zinc-400">
+                                Verify merchant monthly subscription TrxIDs to grant +30 days immediately, or extend any merchant below.
+                              </p>
                             </div>
-                            <p className="mt-0.5 text-xs text-zinc-400">
-                              Verified BDT throughput, active API keys, and connected Android device health per merchant.
-                            </p>
                           </div>
 
-                          <div className="relative w-full sm:w-64">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden="true" />
-                            <input
-                              type="text"
-                              value={merchantQuery}
-                              onChange={(e) => setMerchantQuery(e.target.value)}
-                              placeholder="Search merchant or email..."
-                              aria-label="Filter merchants"
-                              className="block w-full min-h-[38px] rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-8 text-xs text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
-                            />
-                            {merchantQuery ? (
+                          {(data.subscription_payments ?? []).length === 0 ? (
+                            <div className="p-6 text-center text-xs text-zinc-400">
+                              No monthly plan payment submissions yet.
+                            </div>
+                          ) : (
+                            <div className="divide-y divide-white/[0.06]">
+                              {(data.subscription_payments ?? []).map((payment) => {
+                                const isPending = payment.status === 'pending';
+                                const isApproved = payment.status === 'approved';
+                                const isBusy = busyRowId === payment.id;
+                                return (
+                                  <div
+                                    key={payment.id}
+                                    className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:justify-between"
+                                  >
+                                    <div className="min-w-0 space-y-1">
+                                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                                        <span className="font-semibold text-white">
+                                          {payment.business_name}
+                                        </span>
+                                        <span className="text-zinc-600" aria-hidden="true">·</span>
+                                        <span className="font-mono font-bold text-indigo-300">
+                                          {payment.trx_id}
+                                        </span>
+                                        <span className="text-zinc-600" aria-hidden="true">·</span>
+                                        <span className={`font-semibold ${PROVIDER_META[payment.provider].accentText}`}>
+                                          {PROVIDER_META[payment.provider].shortLabel}
+                                        </span>
+                                        <span className="text-zinc-600" aria-hidden="true">·</span>
+                                        <span className="font-mono font-semibold text-emerald-400 tabular-nums">
+                                          {formatBdt(payment.amount_bdt)}
+                                        </span>
+                                      </div>
+                                      <p className="font-mono text-[11px] text-zinc-400">
+                                        {payment.merchant_email}
+                                        {payment.sender_number ? ` · Sender ${payment.sender_number}` : ''}
+                                        {' · '}
+                                        {formatRelativeTime(payment.created_at)}
+                                      </p>
+                                    </div>
+
+                                    {isPending ? (
+                                      <div className="flex items-center gap-2 shrink-0">
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          onClick={() =>
+                                            handleReviewSubscriptionPayment(payment.id, 'approve', payment.trx_id)
+                                          }
+                                          className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                                        >
+                                          {isBusy ? (
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                                          ) : (
+                                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                          )}
+                                          <span>Approve (+30 Days)</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={isBusy}
+                                          onClick={() =>
+                                            handleReviewSubscriptionPayment(payment.id, 'reject', payment.trx_id)
+                                          }
+                                          className="inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 text-xs font-semibold text-rose-300 transition-colors hover:bg-rose-500/20 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                                        >
+                                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                          <span>Reject</span>
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <span
+                                        className={`inline-flex items-center gap-1.5 text-xs font-semibold shrink-0 ${
+                                          isApproved ? 'text-emerald-400' : 'text-rose-400'
+                                        }`}
+                                      >
+                                        {isApproved ? (
+                                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                        ) : (
+                                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                        )}
+                                        <span>{isApproved ? 'Approved (+30d)' : 'Rejected'}</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </section>
+                      </ScrollReveal>
+
+                      {/* Merchants Table with Subscription Status & +30 Days Manual Extension */}
+                      <ScrollReveal delayMs={40}>
+                        <section className={`${ADMIN_CARD_CLASS} overflow-hidden`}>
+                          <div className="flex flex-col gap-3 border-b border-white/10 p-5 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                              <h2 className="font-display text-base font-bold text-white">
+                                Merchants, Plans &amp; Daily API Usage
+                              </h2>
+                              <p className="mt-0.5 text-xs text-zinc-400">
+                                Manage 30-day merchant subscriptions, verify BDT throughput, and monitor device health.
+                              </p>
+                            </div>
+
+                            <div className="relative w-full sm:w-64">
+                              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" aria-hidden="true" />
+                              <input
+                                type="text"
+                                value={merchantQuery}
+                                onChange={(e) => setMerchantQuery(e.target.value)}
+                                placeholder="Search merchant or email..."
+                                aria-label="Filter merchants"
+                                className="block w-full min-h-[38px] rounded-xl border border-white/10 bg-white/[0.04] pl-9 pr-8 text-xs text-white placeholder:text-zinc-500 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/25"
+                              />
+                              {merchantQuery ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setMerchantQuery('')}
+                                  aria-label="Clear merchant search"
+                                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:bg-white/[0.08] hover:text-white"
+                                >
+                                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          {visibleMerchants.length === 0 ? (
+                            <div className="p-10 text-center">
+                              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-zinc-400">
+                                <SearchX className="h-6 w-6" aria-hidden="true" />
+                              </div>
+                              <p className="mt-3 text-sm font-semibold text-white">No merchants matched</p>
+                              <p className="mt-1 text-xs text-zinc-400">
+                                No business matched &ldquo;{merchantQuery}&rdquo;.
+                              </p>
                               <button
                                 type="button"
                                 onClick={() => setMerchantQuery('')}
-                                aria-label="Clear merchant search"
-                                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-400 hover:bg-white/[0.08] hover:text-white"
+                                className="mt-4 inline-flex min-h-[36px] items-center rounded-xl border border-white/10 bg-white/[0.05] px-3.5 text-xs font-semibold text-zinc-200 transition-all hover:bg-white/[0.1] hover:text-white active:scale-[0.98]"
                               >
-                                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                                Clear Search
                               </button>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        {visibleMerchants.length === 0 ? (
-                          <div className="p-10 text-center">
-                            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] text-zinc-400">
-                              <SearchX className="h-6 w-6" aria-hidden="true" />
                             </div>
-                            <p className="mt-3 text-sm font-semibold text-white">No merchants matched</p>
-                            <p className="mt-1 text-xs text-zinc-400">
-                              No business matched &ldquo;{merchantQuery}&rdquo;.
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => setMerchantQuery('')}
-                              className="mt-4 inline-flex min-h-[36px] items-center rounded-xl border border-white/10 bg-white/[0.05] px-3.5 text-xs font-semibold text-zinc-200 transition-all hover:bg-white/[0.1] hover:text-white active:scale-[0.98]"
-                            >
-                              Clear Search
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-left text-xs">
-                              <thead className="border-b border-white/10 bg-white/[0.04] text-zinc-400">
-                                <tr>
-                                  <th className="px-5 py-3 font-semibold">Merchant</th>
-                                  <th className="px-5 py-3 font-semibold text-right">Daily Verified</th>
-                                  <th className="px-5 py-3 font-semibold text-right">API Calls Today</th>
-                                  <th className="px-5 py-3 font-semibold text-right">Active Keys</th>
-                                  <th className="px-5 py-3 font-semibold text-right">Devices Online</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-white/[0.06]">
-                                {visibleMerchants.map((m) => (
-                                  <tr key={m.id} className="transition-colors hover:bg-white/[0.03]">
-                                    <td className="px-5 py-3.5">
-                                      <div className="font-semibold text-white">
-                                        <HighlightText text={m.business_name} query={merchantQuery} />
-                                      </div>
-                                      <div className="mt-0.5 text-[11px] text-zinc-400">
-                                        <HighlightText text={m.name} query={merchantQuery} /> · <HighlightText text={m.email} query={merchantQuery} />
-                                      </div>
-                                    </td>
-                                    <td className="px-5 py-3.5 text-right font-mono font-semibold text-emerald-400 tabular-nums">
-                                      {formatBdt(m.daily_verified_bdt)}
-                                    </td>
-                                    <td className="px-5 py-3.5 text-right font-mono text-zinc-100 tabular-nums">
-                                      {m.api_requests_today}
-                                    </td>
-                                    <td className="px-5 py-3.5 text-right font-mono text-zinc-300 tabular-nums">
-                                      {m.active_keys}
-                                    </td>
-                                    <td className="px-5 py-3.5 text-right font-mono text-zinc-300 tabular-nums">
-                                      <span className="inline-flex items-center justify-end gap-1.5">
-                                        {m.online_devices > 0 ? (
-                                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
-                                        ) : null}
-                                        <span>{m.online_devices}/{m.total_devices}</span>
-                                      </span>
-                                    </td>
+                          ) : (
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-left text-xs">
+                                <thead className="border-b border-white/10 bg-white/[0.04] text-zinc-400">
+                                  <tr>
+                                    <th className="px-5 py-3 font-semibold">Merchant</th>
+                                    <th className="px-5 py-3 font-semibold">30-Day Plan</th>
+                                    <th className="px-5 py-3 font-semibold text-right">Daily Verified</th>
+                                    <th className="px-5 py-3 font-semibold text-right">API / Keys</th>
+                                    <th className="px-5 py-3 font-semibold text-right">Devices</th>
+                                    <th className="px-5 py-3 font-semibold text-right">Plan Controls</th>
                                   </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-                      </section>
-                    </ScrollReveal>
+                                </thead>
+                                <tbody className="divide-y divide-white/[0.06]">
+                                  {visibleMerchants.map((m) => {
+                                    const planActive = m.effective_plan_status === 'active';
+                                    const planPending = m.effective_plan_status === 'pending';
+                                    const isExtending = busyRowId === `extend_${m.id}`;
+                                    const isExpiring = busyRowId === `expire_${m.id}`;
+                                    const expiryLabel = m.plan_expires_at
+                                      ? new Date(m.plan_expires_at).toLocaleDateString('en-GB', {
+                                          day: '2-digit',
+                                          month: 'short',
+                                          year: 'numeric',
+                                        })
+                                      : 'No expiry set';
+                                    return (
+                                      <tr key={m.id} className="transition-colors hover:bg-white/[0.03]">
+                                        <td className="px-5 py-3.5">
+                                          <div className="font-semibold text-white">
+                                            <HighlightText text={m.business_name} query={merchantQuery} />
+                                          </div>
+                                          <div className="mt-0.5 text-[11px] text-zinc-400">
+                                            <HighlightText text={m.name} query={merchantQuery} /> · <HighlightText text={m.email} query={merchantQuery} />
+                                          </div>
+                                        </td>
+                                        <td className="px-5 py-3.5 whitespace-nowrap">
+                                          <div className="flex items-center gap-1.5 font-semibold">
+                                            {planActive ? (
+                                              <span className="text-emerald-400">
+                                                Active · {m.days_remaining}d left
+                                              </span>
+                                            ) : planPending ? (
+                                              <span className="inline-flex items-center gap-1 text-amber-300">
+                                                <Clock className="h-3 w-3" aria-hidden="true" />
+                                                <span>Pending</span>
+                                              </span>
+                                            ) : (
+                                              <span className="text-rose-400">Expired</span>
+                                            )}
+                                          </div>
+                                          <div className="mt-0.5 font-mono text-[11px] text-zinc-500 tabular-nums">
+                                            {expiryLabel}
+                                          </div>
+                                        </td>
+                                        <td className="px-5 py-3.5 text-right font-mono font-semibold text-emerald-400 tabular-nums">
+                                          {formatBdt(m.daily_verified_bdt)}
+                                        </td>
+                                        <td className="px-5 py-3.5 text-right font-mono text-zinc-200 tabular-nums whitespace-nowrap">
+                                          {m.api_requests_today} calls · {m.active_keys} keys
+                                        </td>
+                                        <td className="px-5 py-3.5 text-right font-mono text-zinc-300 tabular-nums">
+                                          <span className="inline-flex items-center justify-end gap-1.5">
+                                            {m.online_devices > 0 ? (
+                                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+                                            ) : null}
+                                            <span>{m.online_devices}/{m.total_devices}</span>
+                                          </span>
+                                        </td>
+                                        <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                                          <div className="inline-flex items-center gap-1.5">
+                                            <button
+                                              type="button"
+                                              disabled={isExtending || isExpiring}
+                                              onClick={() => handleExtendMerchantPlan(m.id, m.business_name, 30)}
+                                              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-indigo-500/35 bg-indigo-500/15 px-2.5 text-[11px] font-semibold text-indigo-200 transition-colors hover:bg-indigo-500/25 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                                            >
+                                              {isExtending ? (
+                                                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                                              ) : (
+                                                <CalendarPlus className="h-3 w-3" aria-hidden="true" />
+                                              )}
+                                              <span>+30 Days</span>
+                                            </button>
+                                            {planActive ? (
+                                              <button
+                                                type="button"
+                                                disabled={isExtending || isExpiring}
+                                                onClick={() => handleExpireMerchantPlan(m.id, m.business_name)}
+                                                className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 text-[11px] font-semibold text-rose-300 transition-colors hover:bg-rose-500/20 active:scale-[0.98] disabled:opacity-60 whitespace-nowrap"
+                                              >
+                                                {isExpiring ? (
+                                                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                                                ) : (
+                                                  <Ban className="h-3 w-3" aria-hidden="true" />
+                                                )}
+                                                <span>Expire</span>
+                                              </button>
+                                            ) : null}
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+                        </section>
+                      </ScrollReveal>
+                    </div>
                   ) : null}
 
                   {/* TAB 4: Anti-Fraud Shield & Admin Blacklist */}

@@ -6,6 +6,7 @@ import { useBranding } from '@/components/BrandingProvider';
 import CopyButton from '@/components/CopyButton';
 import ScrollReveal from '@/components/ScrollReveal';
 import { useToast } from '@/components/ToastProvider';
+import { formatClientFetchError, readApiJson } from '@/lib/http-client';
 import { formatRelativeTime } from '@/lib/sms-parser';
 import type { PayDeviceRecord } from '@/lib/types';
 
@@ -43,15 +44,21 @@ export default function AndroidBridgePanel({
     try {
       const res = await fetch('/api/merchant/devices', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           device_name: deviceName.trim(),
           sim_slot: simSlot.trim() || 'SIM 1',
         }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setFeedback({ type: 'err', text: data.error || 'Could not pair device.' });
+      const { data, errorText } = await readApiJson<{
+        ok?: boolean;
+        device?: { device_name: string };
+        raw_token?: string;
+        error?: string;
+      }>(res);
+      if (!res.ok || !data?.ok || !data.device || !data.raw_token) {
+        setFeedback({ type: 'err', text: errorText || `Could not pair device (HTTP ${res.status}).` });
         return;
       }
       setRevealedToken({ name: data.device.device_name, token: data.raw_token });
@@ -60,8 +67,8 @@ export default function AndroidBridgePanel({
       setFeedback({ type: 'ok', text: msg });
       showToast(`Paired ${data.device.device_name}`, 'success');
       await onRefresh();
-    } catch {
-      setFeedback({ type: 'err', text: 'Network error while pairing Android device.' });
+    } catch (err) {
+      setFeedback({ type: 'err', text: formatClientFetchError(err, 'pairing Android device') });
     } finally {
       setBusy(false);
     }
@@ -73,10 +80,15 @@ export default function AndroidBridgePanel({
     try {
       const res = await fetch(`/api/merchant/devices/${encodeURIComponent(device.id)}/rotate`, {
         method: 'POST',
+        credentials: 'include',
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setFeedback({ type: 'err', text: data.error || 'Could not rotate device token.' });
+      const { data, errorText } = await readApiJson<{
+        ok?: boolean;
+        raw_token?: string;
+        error?: string;
+      }>(res);
+      if (!res.ok || !data?.ok || !data.raw_token) {
+        setFeedback({ type: 'err', text: errorText || `Could not rotate device token (HTTP ${res.status}).` });
         return;
       }
       setRevealedToken({ name: device.device_name, token: data.raw_token });
@@ -84,8 +96,8 @@ export default function AndroidBridgePanel({
       setFeedback({ type: 'ok', text: msg });
       showToast(`Rotated token for ${device.device_name}`, 'success');
       await onRefresh();
-    } catch {
-      setFeedback({ type: 'err', text: 'Network error while rotating device token.' });
+    } catch (err) {
+      setFeedback({ type: 'err', text: formatClientFetchError(err, 'rotating device token') });
     } finally {
       setBusy(false);
     }

@@ -2,10 +2,13 @@
 
 import {
   AlertTriangle,
+  BookOpen,
+  CreditCard,
   ExternalLink,
   Globe,
   KeyRound,
   LayoutDashboard,
+  Loader2,
   LogIn,
   LogOut,
   Menu,
@@ -23,6 +26,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AnimatedCounter from '@/components/AnimatedCounter';
 import { BrandMark, useBranding } from '@/components/BrandingProvider';
@@ -30,14 +34,16 @@ import CopyButton from '@/components/CopyButton';
 import HighlightText from '@/components/HighlightText';
 import PageTransition from '@/components/PageTransition';
 import ScrollReveal from '@/components/ScrollReveal';
+import { formatClientFetchError, readApiJson } from '@/lib/http-client';
 import { formatBdt, formatRelativeTime, PROVIDER_META } from '@/lib/sms-parser';
 import type { AuthUserPayload, MerchantOverviewResponse } from '@/lib/types';
 import AndroidBridgePanel from './AndroidBridgePanel';
 import ApiWebhooksPanel from './ApiWebhooksPanel';
 import InvoicesPanel from './InvoicesPanel';
+import MerchantBillingPanel from './MerchantBillingPanel';
 import SmsLogsPanel from './SmsLogsPanel';
 
-type DashboardTab = 'overview' | 'sms' | 'api' | 'bridge' | 'invoices';
+type DashboardTab = 'overview' | 'sms' | 'api' | 'bridge' | 'invoices' | 'billing';
 type RevenuePeriod = 'daily' | 'monthly';
 
 const NAV_ITEMS: Array<{ id: DashboardTab; label: string; shortLabel: string; icon: typeof LayoutDashboard }> = [
@@ -46,6 +52,7 @@ const NAV_ITEMS: Array<{ id: DashboardTab; label: string; shortLabel: string; ic
   { id: 'api', label: 'Connected Sites', shortLabel: 'Sites', icon: Globe },
   { id: 'invoices', label: 'Invoices', shortLabel: 'Invoices', icon: ReceiptText },
   { id: 'bridge', label: 'Android Bridge', shortLabel: 'Bridge', icon: Smartphone },
+  { id: 'billing', label: 'Plan & Billing', shortLabel: 'Plan', icon: CreditCard },
 ];
 
 const SITE_ACCENTS = [
@@ -56,6 +63,7 @@ const SITE_ACCENTS = [
 ];
 
 export default function MerchantDashboardClient() {
+  const router = useRouter();
   const prefersReduced = useReducedMotion();
   const { branding } = useBranding();
   const [activeTab, setActiveTab] = useState<DashboardTab>('overview');
@@ -63,6 +71,7 @@ export default function MerchantDashboardClient() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [authChecking, setAuthChecking] = useState(true);
   const [authUser, setAuthUser] = useState<AuthUserPayload | null>(null);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -79,6 +88,14 @@ export default function MerchantDashboardClient() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+
+  const redirectToSignIn = useCallback(() => {
+    const nextPath =
+      typeof window !== 'undefined' && window.location.pathname
+        ? window.location.pathname
+        : '/dashboard';
+    router.replace(`/login?next=${encodeURIComponent(nextPath)}`);
+  }, [router]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -111,46 +128,87 @@ export default function MerchantDashboardClient() {
     if (isManualRefresh) setRefreshing(true);
     setError('');
     try {
-      const res = await fetch('/api/merchant/overview', { cache: 'no-store' });
-      const json = await res.json();
-      if (!res.ok || !json.ok) {
-        setError(json.error || 'Could not load merchant dashboard.');
+      const res = await fetch('/api/merchant/overview', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (res.status === 401) {
+        redirectToSignIn();
+        return;
+      }
+      const { data: json, errorText } = await readApiJson<{
+        ok?: boolean;
+        data?: MerchantOverviewResponse;
+        error?: string;
+      }>(res);
+      if (!res.ok || !json?.ok || !json.data) {
+        setError(errorText || `Could not load dashboard data (HTTP ${res.status}).`);
         return;
       }
       setData(json.data);
-    } catch {
-      setError('Network error while loading dashboard data.');
+    } catch (err) {
+      setError(formatClientFetchError(err, 'loading dashboard data'));
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [redirectToSignIn]);
 
   useEffect(() => {
-    loadOverview(false);
+    let active = true;
     fetch('/api/auth/me', { credentials: 'include', cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: { authenticated?: boolean; user?: AuthUserPayload } | null) => {
+      .then(async (res) => {
+        const { data: json, errorText } = await readApiJson<{
+          authenticated?: boolean;
+          user?: AuthUserPayload;
+          error?: string;
+        }>(res);
+        return { ok: res.ok, status: res.status, json, errorText };
+      })
+      .then(({ ok, status, json, errorText }) => {
+        if (!active) return;
         if (json?.authenticated && json.user) {
           setAuthUser(json.user);
+          setAuthChecking(false);
+          loadOverview(false);
+        } else if (status === 401 || (ok && json && !json.authenticated)) {
+          setAuthUser(null);
+          redirectToSignIn();
+        } else {
+          setAuthChecking(false);
+          setLoading(false);
+          setError(errorText || `Unable to verify session (HTTP ${status}).`);
         }
       })
-      .catch(() => {
-        // Ignore transient session lookup errors
+      .catch((err) => {
+        if (!active) return;
+        setAuthChecking(false);
+        setLoading(false);
+        setError(formatClientFetchError(err, 'verifying session'));
       });
-  }, [loadOverview]);
+    return () => {
+      active = false;
+    };
+  }, [loadOverview, redirectToSignIn]);
 
   async function handleSignOut() {
     setSigningOut(true);
     try {
       await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
       setAuthUser(null);
+      router.replace('/login');
     } finally {
       setSigningOut(false);
     }
   }
 
-  const currentNav = NAV_ITEMS.find((n) => n.id === activeTab) ?? NAV_ITEMS[0];
+  const isAdmin = authUser?.role === 'admin';
+  const visibleNavItems = useMemo(
+    () => NAV_ITEMS.filter((item) => item.id !== 'bridge' || isAdmin),
+    [isAdmin]
+  );
+  const safeActiveTab: DashboardTab = activeTab === 'bridge' && !isAdmin ? 'overview' : activeTab;
+  const currentNav = visibleNavItems.find((n) => n.id === safeActiveTab) ?? visibleNavItems[0];
   const failedWebhookCount = data?.stats.failed_webhooks ?? 0;
 
   const quickResults = useMemo(() => {
@@ -177,14 +235,60 @@ export default function MerchantDashboardClient() {
     quickResults.sms.length + quickResults.invoices.length + quickResults.sites.length;
 
   function handleSelectTab(tab: DashboardTab) {
+    if (tab === 'bridge' && !isAdmin) {
+      setActiveTab('overview');
+      setMobileDrawerOpen(false);
+      return;
+    }
     setActiveTab(tab);
     setMobileDrawerOpen(false);
   }
 
   function handleJumpTo(tab: DashboardTab, filterTerm: string) {
-    setSubTabSeedQuery({ tab, q: filterTerm, nonce: Date.now() });
-    setActiveTab(tab);
+    const nextTab = tab === 'bridge' && !isAdmin ? 'overview' : tab;
+    setSubTabSeedQuery({ tab: nextTab, q: filterTerm, nonce: Date.now() });
+    setActiveTab(nextTab);
     setJumpOpen(false);
+  }
+
+  const planInactive = Boolean(data && !data.subscription.is_active);
+
+  if (authChecking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#09090b] px-4 text-zinc-200">
+        <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4 text-xs font-medium">
+          <Loader2 className="h-4 w-4 animate-spin text-indigo-400" aria-hidden="true" />
+          <span>Verifying your merchant session...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#09090b] px-4 text-zinc-200">
+        <div className="max-w-md rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6">
+          <p className="text-sm font-semibold text-rose-300">
+            {error || 'Unable to verify your workspace session.'}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="inline-flex min-h-[38px] items-center rounded-xl bg-indigo-500 px-4 text-xs font-semibold text-white hover:bg-indigo-600"
+            >
+              Retry
+            </button>
+            <Link
+              href="/login"
+              className="inline-flex min-h-[38px] items-center rounded-xl border border-white/10 bg-white/[0.05] px-4 text-xs font-semibold text-zinc-200 hover:bg-white/[0.1]"
+            >
+              Go to Sign In
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -233,10 +337,11 @@ export default function MerchantDashboardClient() {
           ) : null}
 
           <nav aria-label="Merchant workspace sections" className="flex-1 space-y-1 p-2.5">
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const Icon = item.icon;
-              const active = activeTab === item.id;
+              const active = safeActiveTab === item.id;
               const showBadge = item.id === 'api' && failedWebhookCount > 0;
+              const showPlanDot = item.id === 'billing' && planInactive;
               return (
                 <button
                   key={item.id}
@@ -259,6 +364,10 @@ export default function MerchantDashboardClient() {
                   {!sidebarCollapsed && showBadge ? (
                     <span className="rounded-full bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-300 ring-1 ring-rose-500/30 tabular-nums">
                       {failedWebhookCount}
+                    </span>
+                  ) : !sidebarCollapsed && showPlanDot ? (
+                    <span className="font-mono text-[10px] font-semibold text-amber-300">
+                      Renew
                     </span>
                   ) : null}
                 </button>
@@ -318,6 +427,16 @@ export default function MerchantDashboardClient() {
               </Link>
             )}
             <Link
+              href="/docs"
+              title="API Docs & Starter Kits"
+              className={`flex min-h-[40px] items-center rounded-xl text-xs font-medium text-zinc-400 hover:bg-white/[0.04] hover:text-white transition-colors ${
+                sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-3'
+              }`}
+            >
+              <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {!sidebarCollapsed ? <span>API Docs &amp; ZIPs</span> : null}
+            </Link>
+            <Link
               href="/pay/inv_demo_bkash_01"
               title="Hosted Checkout Demo"
               className={`flex min-h-[40px] items-center rounded-xl text-xs font-medium text-zinc-400 hover:bg-white/[0.04] hover:text-white transition-colors ${
@@ -327,16 +446,18 @@ export default function MerchantDashboardClient() {
               {!sidebarCollapsed ? <span>Checkout Demo</span> : null}
               <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
             </Link>
-            <Link
-              href="/admin"
-              title="Admin Workspace"
-              className={`flex min-h-[40px] items-center rounded-xl text-xs font-medium text-zinc-400 hover:bg-white/[0.04] hover:text-white transition-colors ${
-                sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-3'
-              }`}
-            >
-              <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {!sidebarCollapsed ? <span>Admin Workspace</span> : null}
-            </Link>
+            {authUser.role === 'admin' ? (
+              <Link
+                href="/admin"
+                title="Admin Workspace"
+                className={`flex min-h-[40px] items-center rounded-xl text-xs font-medium text-zinc-400 hover:bg-white/[0.04] hover:text-white transition-colors ${
+                  sidebarCollapsed ? 'justify-center px-0' : 'gap-2 px-3'
+                }`}
+              >
+                <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!sidebarCollapsed ? <span>Admin Workspace</span> : null}
+              </Link>
+            ) : null}
           </div>
         </aside>
 
@@ -374,9 +495,9 @@ export default function MerchantDashboardClient() {
                 </div>
 
                 <nav className="flex-1 space-y-1 p-3">
-                  {NAV_ITEMS.map((item) => {
+                  {visibleNavItems.map((item) => {
                     const Icon = item.icon;
-                    const active = activeTab === item.id;
+                    const active = safeActiveTab === item.id;
                     const showBadge = item.id === 'api' && failedWebhookCount > 0;
                     return (
                       <button
@@ -434,6 +555,14 @@ export default function MerchantDashboardClient() {
                     </Link>
                   )}
                   <Link
+                    href="/docs"
+                    onClick={() => setMobileDrawerOpen(false)}
+                    className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 text-xs font-semibold text-zinc-300 hover:bg-white/[0.05]"
+                  >
+                    <BookOpen className="h-4 w-4 text-indigo-400" aria-hidden="true" />
+                    <span>API Docs &amp; Starter Kits</span>
+                  </Link>
+                  <Link
                     href="/pay/inv_demo_bkash_01"
                     onClick={() => setMobileDrawerOpen(false)}
                     className="flex min-h-[44px] items-center justify-between rounded-xl px-3.5 text-xs font-semibold text-zinc-300 hover:bg-white/[0.05]"
@@ -441,14 +570,16 @@ export default function MerchantDashboardClient() {
                     <span>Hosted Checkout Demo</span>
                     <ExternalLink className="h-4 w-4 text-zinc-500" aria-hidden="true" />
                   </Link>
-                  <Link
-                    href="/admin"
-                    onClick={() => setMobileDrawerOpen(false)}
-                    className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 text-xs font-semibold text-zinc-300 hover:bg-white/[0.05]"
-                  >
-                    <Shield className="h-4 w-4 text-indigo-400" aria-hidden="true" />
-                    <span>Admin Control Workspace</span>
-                  </Link>
+                  {authUser.role === 'admin' ? (
+                    <Link
+                      href="/admin"
+                      onClick={() => setMobileDrawerOpen(false)}
+                      className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-3.5 text-xs font-semibold text-zinc-300 hover:bg-white/[0.05]"
+                    >
+                      <Shield className="h-4 w-4 text-indigo-400" aria-hidden="true" />
+                      <span>Admin Control Workspace</span>
+                    </Link>
+                  ) : null}
                 </div>
               </motion.aside>
             </div>
@@ -652,7 +783,33 @@ export default function MerchantDashboardClient() {
                 </div>
               ) : (
                 <div className="space-y-6">
-                  {activeTab === 'overview' ? (
+                  {planInactive && safeActiveTab !== 'billing' ? (
+                    <div className="flex flex-col gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/[0.08] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-start gap-2.5 text-xs text-amber-100">
+                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+                        <div>
+                          <p className="font-semibold">
+                            {data.subscription.effective_status === 'pending'
+                              ? 'Your 30-day merchant subscription is pending activation'
+                              : 'Your 30-day merchant subscription has expired'}
+                          </p>
+                          <p className="mt-0.5 text-amber-200/80">
+                            Live API keys, SMS forwarder sync, and hosted checkout pages are paused until your 30-day plan is active.
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectTab('billing')}
+                        className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-3.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400 active:scale-[0.98] transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+                      >
+                        <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Renew 30-Day Plan</span>
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {safeActiveTab === 'overview' ? (
                     <>
                       <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                         <div>
@@ -751,7 +908,9 @@ export default function MerchantDashboardClient() {
                         <ScrollReveal delayMs={150}>
                           <div className="h-full rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur-sm transition-colors hover:border-indigo-500/40 sm:p-5">
                             <div className="flex items-center justify-between gap-2">
-                              <p className="text-xs font-medium text-zinc-400 truncate">Shared Bridge</p>
+                              <p className="text-xs font-medium text-zinc-400 truncate">
+                                {isAdmin ? 'Shared Bridge' : 'SIM Sync Nodes'}
+                              </p>
                               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 ring-1 ring-emerald-500/30 shrink-0">
                                 {data.stats.online_devices > 0 ? (
                                   <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
@@ -949,46 +1108,55 @@ export default function MerchantDashboardClient() {
                             </div>
 
                             <div className="divide-y divide-white/[0.06]">
-                              {data.sms_logs.slice(0, 5).map((row) => (
-                                <div
-                                  key={row.id}
-                                  className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-white/[0.03]"
-                                >
-                                  <div className="min-w-0">
-                                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                                      <span className="font-mono font-bold text-white">{row.trx_id}</span>
-                                      <span aria-hidden="true" className="text-zinc-700">·</span>
-                                      <span className={`font-semibold ${PROVIDER_META[row.provider].accentText}`}>
-                                        {PROVIDER_META[row.provider].shortLabel}
-                                      </span>
-                                      <span aria-hidden="true" className="text-zinc-700">·</span>
-                                      <span
-                                        className={`font-semibold ${
-                                          row.status === 'matched' || row.status === 'manual'
-                                            ? 'text-emerald-400'
-                                            : 'text-amber-300'
-                                        }`}
-                                      >
-                                        {row.status === 'unused' ? 'Unmatched' : 'Verified'}
-                                      </span>
-                                    </div>
-                                    <p className="mt-0.5 font-mono text-[11px] text-zinc-400 truncate">
-                                      From {row.sender_number} · {formatRelativeTime(row.received_at)}
-                                    </p>
-                                  </div>
-                                  <div className="flex items-center gap-2 shrink-0">
-                                    <span className="font-mono text-sm font-bold text-white tabular-nums">
-                                      {formatBdt(row.amount_bdt)}
-                                    </span>
-                                    <CopyButton
-                                      value={row.trx_id}
-                                      label="Copy"
-                                      toastText={`TrxID ${row.trx_id} copied`}
-                                      className="min-h-[30px] px-2 text-[11px]"
-                                    />
-                                  </div>
+                              {data.sms_logs.length === 0 ? (
+                                <div className="px-5 py-8 text-center text-xs text-zinc-400">
+                                  No incoming SMS notifications recorded yet.
                                 </div>
-                              ))}
+                              ) : (
+                                data.sms_logs.slice(0, 5).map((row) => {
+                                  const meta = PROVIDER_META[row.provider] ?? PROVIDER_META.bkash;
+                                  return (
+                                    <div
+                                      key={row.id}
+                                      className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-white/[0.03]"
+                                    >
+                                      <div className="min-w-0">
+                                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                                          <span className="font-mono font-bold text-white">{row.trx_id}</span>
+                                          <span aria-hidden="true" className="text-zinc-700">·</span>
+                                          <span className={`font-semibold ${meta.accentText}`}>
+                                            {meta.shortLabel}
+                                          </span>
+                                          <span aria-hidden="true" className="text-zinc-700">·</span>
+                                          <span
+                                            className={`font-semibold ${
+                                              row.status === 'matched' || row.status === 'manual'
+                                                ? 'text-emerald-400'
+                                                : 'text-amber-300'
+                                            }`}
+                                          >
+                                            {row.status === 'unused' ? 'Unmatched' : 'Verified'}
+                                          </span>
+                                        </div>
+                                        <p className="mt-0.5 font-mono text-[11px] text-zinc-400 truncate">
+                                          From {row.sender_number} · {formatRelativeTime(row.received_at)}
+                                        </p>
+                                      </div>
+                                      <div className="flex items-center gap-2 shrink-0">
+                                        <span className="font-mono text-sm font-bold text-white tabular-nums">
+                                          {formatBdt(row.amount_bdt)}
+                                        </span>
+                                        <CopyButton
+                                          value={row.trx_id}
+                                          label="Copy"
+                                          toastText={`TrxID ${row.trx_id} copied`}
+                                          className="min-h-[30px] px-2 text-[11px]"
+                                        />
+                                      </div>
+                                    </div>
+                                  );
+                                })
+                              )}
                             </div>
                           </section>
                         </ScrollReveal>
@@ -1012,42 +1180,48 @@ export default function MerchantDashboardClient() {
                             </div>
 
                             <div className="divide-y divide-white/[0.06]">
-                              {data.invoices.slice(0, 5).map((inv) => (
-                                <div
-                                  key={inv.id}
-                                  className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-white/[0.03]"
-                                >
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-2 text-xs">
-                                      <span className="font-mono font-bold text-white truncate">
-                                        {inv.track_id}
-                                      </span>
-                                      <span aria-hidden="true" className="text-zinc-700">·</span>
-                                      <span
-                                        className={`font-semibold ${
-                                          inv.status === 'verified' ? 'text-emerald-400' : 'text-amber-300'
-                                        }`}
-                                      >
-                                        {inv.status === 'verified' ? 'Verified' : 'Pending'}
-                                      </span>
-                                    </div>
-                                    <p className="mt-0.5 text-[11px] text-zinc-400 truncate">
-                                      <span className="font-medium text-indigo-300">{inv.source_site || 'BoostGrid'}</span> · {inv.customer_name || 'Customer'}
-                                    </p>
-                                  </div>
-                                  <div className="flex items-center gap-2 shrink-0">
-                                    <span className="font-mono text-xs font-bold text-white tabular-nums">
-                                      {formatBdt(inv.amount_bdt)}
-                                    </span>
-                                    <Link
-                                      href={`/pay/${inv.id}`}
-                                      className="inline-flex min-h-[32px] items-center rounded-lg border border-indigo-500/30 bg-indigo-500/15 px-2.5 text-xs font-semibold text-indigo-200 transition-[background-color,transform] duration-150 hover:bg-indigo-500/25 active:scale-[0.97]"
-                                    >
-                                      Pay
-                                    </Link>
-                                  </div>
+                              {data.invoices.length === 0 ? (
+                                <div className="px-5 py-8 text-center text-xs text-zinc-400">
+                                  No hosted checkout links created yet.
                                 </div>
-                              ))}
+                              ) : (
+                                data.invoices.slice(0, 5).map((inv) => (
+                                  <div
+                                    key={inv.id}
+                                    className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-white/[0.03]"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="flex items-center gap-2 text-xs">
+                                        <span className="font-mono font-bold text-white truncate">
+                                          {inv.track_id}
+                                        </span>
+                                        <span aria-hidden="true" className="text-zinc-700">·</span>
+                                        <span
+                                          className={`font-semibold ${
+                                            inv.status === 'verified' ? 'text-emerald-400' : 'text-amber-300'
+                                          }`}
+                                        >
+                                          {inv.status === 'verified' ? 'Verified' : 'Pending'}
+                                        </span>
+                                      </div>
+                                      <p className="mt-0.5 text-[11px] text-zinc-400 truncate">
+                                        <span className="font-medium text-indigo-300">{inv.source_site || 'BoostGrid'}</span> · {inv.customer_name || 'Customer'}
+                                      </p>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                      <span className="font-mono text-xs font-bold text-white tabular-nums">
+                                        {formatBdt(inv.amount_bdt)}
+                                      </span>
+                                      <Link
+                                        href={`/pay/${inv.id}`}
+                                        className="inline-flex min-h-[32px] items-center rounded-lg border border-indigo-500/30 bg-indigo-500/15 px-2.5 text-xs font-semibold text-indigo-200 transition-[background-color,transform] duration-150 hover:bg-indigo-500/25 active:scale-[0.97]"
+                                      >
+                                        Pay
+                                      </Link>
+                                    </div>
+                                  </div>
+                                ))
+                              )}
                             </div>
                           </section>
                         </ScrollReveal>
@@ -1055,17 +1229,18 @@ export default function MerchantDashboardClient() {
                     </>
                   ) : null}
 
-                  {activeTab === 'sms' ? (
+                  {safeActiveTab === 'sms' ? (
                     <SmsLogsPanel
                       key={`sms-${subTabSeedQuery.nonce}`}
                       smsLogs={data.sms_logs}
                       devices={data.devices}
+                      canSimulateSms={isAdmin}
                       initialQuery={subTabSeedQuery.tab === 'sms' ? subTabSeedQuery.q : ''}
                       onRefresh={() => loadOverview(true)}
                     />
                   ) : null}
 
-                  {activeTab === 'invoices' ? (
+                  {safeActiveTab === 'invoices' ? (
                     <InvoicesPanel
                       key={`inv-${subTabSeedQuery.nonce}`}
                       invoices={data.invoices}
@@ -1074,7 +1249,7 @@ export default function MerchantDashboardClient() {
                     />
                   ) : null}
 
-                  {activeTab === 'bridge' ? (
+                  {safeActiveTab === 'bridge' && isAdmin ? (
                     <AndroidBridgePanel
                       devices={data.devices}
                       webhookEndpoint={data.webhook_endpoint}
@@ -1083,7 +1258,7 @@ export default function MerchantDashboardClient() {
                     />
                   ) : null}
 
-                  {activeTab === 'api' ? (
+                  {safeActiveTab === 'api' ? (
                     <ApiWebhooksPanel
                       key={`api-${subTabSeedQuery.nonce}`}
                       merchant={data.merchant}
@@ -1091,6 +1266,13 @@ export default function MerchantDashboardClient() {
                       devices={data.devices}
                       webhookLogs={data.webhook_logs}
                       initialQuery={subTabSeedQuery.tab === 'api' ? subTabSeedQuery.q : ''}
+                      onRefresh={() => loadOverview(true)}
+                    />
+                  ) : null}
+
+                  {safeActiveTab === 'billing' ? (
+                    <MerchantBillingPanel
+                      subscription={data.subscription}
                       onRefresh={() => loadOverview(true)}
                     />
                   ) : null}
@@ -1106,10 +1288,10 @@ export default function MerchantDashboardClient() {
         aria-label="Mobile dashboard navigation"
         className="fixed bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-[#0c0e16]/95 backdrop-blur-lg md:hidden"
       >
-        <div className="grid h-14 grid-cols-5 items-center">
-          {NAV_ITEMS.map((item) => {
+        <div className={`grid h-14 items-center ${visibleNavItems.length === 6 ? 'grid-cols-6' : 'grid-cols-5'}`}>
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active = safeActiveTab === item.id;
             return (
               <button
                 key={item.id}

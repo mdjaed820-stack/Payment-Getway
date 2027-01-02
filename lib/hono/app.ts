@@ -167,6 +167,24 @@ const apkBuildRequestSchema = z.object({
     .regex(/^[a-z0-9]{2,32}$/, 'Package suffix must use 2–32 lowercase letters and numbers only.'),
 });
 
+const merchantRenewPlanSchema = z.object({
+  provider: providerSchema,
+  trx_id: z.string().trim().min(6).max(32),
+  amount_bdt: z.coerce.number().positive().max(100000),
+  sender_number: z.string().trim().max(24).optional().default(''),
+  plan_name: z.string().trim().max(80).optional(),
+});
+
+const adminReviewSubSchema = z.object({
+  admin_note: z.string().trim().max(200).optional().default(''),
+  days: z.coerce.number().int().min(1).max(365).optional().default(30),
+});
+
+const adminExtendPlanSchema = z.object({
+  days: z.coerce.number().int().min(1).max(365).optional().default(30),
+  plan_name: z.string().trim().max(80).optional(),
+});
+
 const ZXSTUDIO_APK_REPO = 'mdjaed820-stack/takapulse-sms-apk';
 
 function isLocalHostname(hostname: string): boolean {
@@ -314,11 +332,165 @@ function sanitizeReleaseNotes(raw: unknown): string {
     .slice(0, 260);
 }
 
-async function requireAdminBearer(c: Context<HonoAppEnv>): Promise<boolean> {
+async function getSessionSigningSecretForContext(
+  c: Context<HonoAppEnv>,
+  repo?: GatewayRepository
+): Promise<string | undefined> {
+  const envSecret = (
+    c.env?.SETTINGS_ENCRYPTION_KEY ??
+    process.env.SETTINGS_ENCRYPTION_KEY ??
+    c.env?.ADMIN_PASSCODE ??
+    process.env.ADMIN_PASSCODE ??
+    c.env?.DEPLOYMENT_UPDATE_TOKEN ??
+    process.env.DEPLOYMENT_UPDATE_TOKEN ??
+    ''
+  ).trim();
+  if (envSecret) return envSecret;
+  const activeRepo = repo ?? getRepo(c);
+  return activeRepo.getOrCreateSessionSigningSecret();
+}
+
+async function requireAdminBearer(c: Context<HonoAppEnv>, repo?: GatewayRepository): Promise<boolean> {
   const auth = c.req.header('authorization') ?? '';
   if (!auth.startsWith('Bearer ')) return false;
   const token = auth.slice(7).trim();
-  return verifyAdminSessionToken(token);
+  const secret = await getSessionSigningSecretForContext(c, repo);
+  return verifyAdminSessionToken(token, secret);
+}
+
+async function requireAdminBridgeAccess(
+  c: Context<HonoAppEnv>,
+  repo: GatewayRepository
+): Promise<{ ok: true; userId: string } | { ok: false; response: Response }> {
+  const method = c.req.method.toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    const originHeader = c.req.header('origin');
+    if (originHeader) {
+      const reqOrigin = new URL(c.req.url).origin;
+      const settings = await repo.getGatewaySettings();
+      const expectedOrigin = resolveSiteOrigin(c, settings.site_url);
+      if (originHeader !== reqOrigin && originHeader !== expectedOrigin) {
+        return {
+          ok: false,
+          response: c.json({ ok: false, error: 'Invalid request origin.' }, 403),
+        };
+      }
+    }
+  }
+
+  const secret = await getSessionSigningSecretForContext(c, repo);
+  const authHeader = c.req.header('authorization') ?? '';
+  if (authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice(7).trim();
+    if (await verifyAdminSessionToken(bearer, secret)) {
+      c.set('adminAuthenticated', true);
+      return { ok: true, userId: DEFAULT_MERCHANT_ID };
+    }
+  }
+
+  const cookies = parseCookieHeader(c.req.header('cookie'));
+  const bearerSessionToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : undefined;
+  const session =
+    (await verifySignedUserSessionToken(cookies[USER_SESSION_COOKIE_NAME], secret)) ||
+    (await verifySignedUserSessionToken(bearerSessionToken, secret));
+
+  if (!session) {
+    return {
+      ok: false,
+      response: c.json({ ok: false, error: 'Authentication required.' }, 401),
+    };
+  }
+
+  const user = await repo.getUserById(session.uid);
+  if (!user) {
+    return {
+      ok: false,
+      response: c.json({ ok: false, error: 'Session account no longer exists. Please sign in again.' }, 401),
+    };
+  }
+
+  if (user.role !== 'admin') {
+    return {
+      ok: false,
+      response: c.json(
+        { ok: false, error: 'Forbidden: Administrator access is required to manage or build the Bridge App.' },
+        403
+      ),
+    };
+  }
+
+  c.set('merchantUserId', user.id);
+  c.set('adminAuthenticated', true);
+  return { ok: true, userId: user.id };
+}
+
+async function requireMerchantSession(
+  c: Context<HonoAppEnv>,
+  repo: GatewayRepository
+): Promise<{ ok: true; userId: string; role: 'merchant' | 'admin' } | { ok: false; response: Response }> {
+  const method = c.req.method.toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    const originHeader = c.req.header('origin');
+    if (originHeader) {
+      const reqOrigin = new URL(c.req.url).origin;
+      const settings = await repo.getGatewaySettings();
+      const expectedOrigin = resolveSiteOrigin(c, settings.site_url);
+      if (originHeader !== reqOrigin && originHeader !== expectedOrigin) {
+        return {
+          ok: false,
+          response: c.json({ ok: false, error: 'Invalid request origin.' }, 403),
+        };
+      }
+    }
+  }
+
+  const secret = await getSessionSigningSecretForContext(c, repo);
+  const cookies = parseCookieHeader(c.req.header('cookie'));
+  const authHeader = c.req.header('authorization') ?? '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : undefined;
+  const session =
+    (await verifySignedUserSessionToken(cookies[USER_SESSION_COOKIE_NAME], secret)) ||
+    (await verifySignedUserSessionToken(bearerToken, secret));
+
+  if (!session) {
+    return {
+      ok: false,
+      response: c.json({ ok: false, error: 'Please sign in to access your merchant workspace.' }, 401),
+    };
+  }
+
+  const user = await repo.getUserById(session.uid);
+  if (!user) {
+    return {
+      ok: false,
+      response: c.json({ ok: false, error: 'Session account no longer exists. Please sign in again.' }, 401),
+    };
+  }
+
+  c.set('merchantUserId', user.id);
+  return { ok: true, userId: user.id, role: user.role };
+}
+
+function buildPlanInactiveResponse(
+  c: Context<HonoAppEnv>,
+  status: string,
+  expiresAt: string | null,
+  contextLabel: string
+): Response {
+  const detail =
+    status === 'pending'
+      ? `Merchant 30-day subscription is pending activation. Submit or await approval of your monthly plan payment to unlock ${contextLabel}.`
+      : `Merchant 30-day subscription has expired${expiresAt ? ` (${expiresAt.slice(0, 10)})` : ''}. Renew your monthly plan in Merchant Billing to resume ${contextLabel}.`;
+  return c.json(
+    {
+      ok: false,
+      code: 'PLAN_EXPIRED',
+      plan_status: status,
+      plan_expires_at: expiresAt,
+      error: detail,
+    },
+    402
+  );
 }
 
 function getRepo(c: Context<HonoAppEnv>): GatewayRepository {
@@ -475,6 +647,19 @@ apiApp.use('*', async (c: Context<HonoAppEnv>, next) => {
   c.header('X-Request-Id', requestId);
 });
 
+apiApp.onError((err, c) => {
+  const rawMessage = err instanceof Error ? err.message : '';
+  const safeMessage =
+    rawMessage && !/sql|sqlite|d1_error|stack|select\s|insert\s|update\s|delete\s/i.test(rawMessage)
+      ? rawMessage
+      : 'Temporary server error while processing your request.';
+  return c.json({ ok: false, error: safeMessage }, 500);
+});
+
+apiApp.notFound((c) => {
+  return c.json({ ok: false, error: 'API endpoint not found.' }, 404);
+});
+
 apiApp.options('/releases', (c: Context<HonoAppEnv>) => {
   c.header('Access-Control-Allow-Origin', '*');
   c.header('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -514,6 +699,11 @@ apiApp.post('/v1/payment/create', async (c: Context<HonoAppEnv>) => {
   const auth = await repo.resolveApiKey(apiKeyHeader);
   if (!auth) {
     return c.json({ ok: false, error: 'Invalid or revoked X-API-Key.' }, 401);
+  }
+
+  const planCheck = await repo.getMerchantPlanCheck(auth.user.id);
+  if (!planCheck.active) {
+    return buildPlanInactiveResponse(c, planCheck.status, planCheck.plan_expires_at, 'live API checkout creation');
   }
 
   c.set('merchantUserId', auth.user.id);
@@ -583,6 +773,10 @@ apiApp.post('/v1/payment/verify', async (c: Context<HonoAppEnv>) => {
     if (!auth) {
       return c.json({ ok: false, error: 'Invalid or revoked X-API-Key.' }, 401);
     }
+    const planCheck = await repo.getMerchantPlanCheck(auth.user.id);
+    if (!planCheck.active) {
+      return buildPlanInactiveResponse(c, planCheck.status, planCheck.plan_expires_at, 'payment verification API');
+    }
     merchantUserId = auth.user.id;
     c.set('merchantUserId', auth.user.id);
     c.set('apiKeyId', auth.apiKey.id);
@@ -606,6 +800,13 @@ apiApp.post('/v1/payment/verify', async (c: Context<HonoAppEnv>) => {
       { ok: false, error: 'Provide X-API-Key or a valid invoice_id / track_id to verify.' },
       401
     );
+  }
+
+  if (!merchantUserId && invoiceRef) {
+    const ownerPlan = await repo.getInvoiceOwnerPlanCheck(invoiceRef);
+    if (ownerPlan.invoiceFound && !ownerPlan.active) {
+      return buildPlanInactiveResponse(c, ownerPlan.status, ownerPlan.plan_expires_at, 'hosted checkout verification');
+    }
   }
 
   const result = await repo.verifyPaymentAtomic({
@@ -653,6 +854,10 @@ apiApp.post('/v2/payment/verify/bep20', async (c: Context<HonoAppEnv>) => {
     if (!auth) {
       return c.json({ ok: false, error: 'Invalid or revoked X-API-Key.' }, 401);
     }
+    const planCheck = await repo.getMerchantPlanCheck(auth.user.id);
+    if (!planCheck.active) {
+      return buildPlanInactiveResponse(c, planCheck.status, planCheck.plan_expires_at, 'BEP20 verification API');
+    }
     merchantUserId = auth.user.id;
     c.set('merchantUserId', auth.user.id);
     c.set('apiKeyId', auth.apiKey.id);
@@ -673,6 +878,13 @@ apiApp.post('/v2/payment/verify/bep20', async (c: Context<HonoAppEnv>) => {
   const invoiceRef = parsed.data.invoice_id || parsed.data.track_id;
   if (!invoiceRef) {
     return c.json({ ok: false, error: 'Missing invoice_id or track_id.' }, 400);
+  }
+
+  if (!merchantUserId) {
+    const ownerPlan = await repo.getInvoiceOwnerPlanCheck(invoiceRef);
+    if (ownerPlan.invoiceFound && !ownerPlan.active) {
+      return buildPlanInactiveResponse(c, ownerPlan.status, ownerPlan.plan_expires_at, 'hosted checkout verification');
+    }
   }
 
   const result = await repo.verifyBep20PaymentAtomic({
@@ -722,6 +934,11 @@ apiApp.post('/webhook/sms', async (c: Context<HonoAppEnv>) => {
   const device = await repo.resolveDeviceToken(deviceToken);
   if (!device) {
     return c.json({ ok: false, error: 'Invalid or revoked Android device token.' }, 401);
+  }
+
+  const smsPlanCheck = await repo.getMerchantPlanCheck(device.user_id);
+  if (!smsPlanCheck.active) {
+    return buildPlanInactiveResponse(c, smsPlanCheck.status, smsPlanCheck.plan_expires_at, 'SMS forwarder syncing');
   }
 
   c.set('deviceId', device.id);
@@ -793,6 +1010,11 @@ apiApp.post('/webhook/heartbeat', async (c: Context<HonoAppEnv>) => {
     return c.json({ ok: false, error: 'Invalid or revoked Android device token.' }, 401);
   }
 
+  const hbPlanCheck = await repo.getMerchantPlanCheck(device.user_id);
+  if (!hbPlanCheck.active) {
+    return buildPlanInactiveResponse(c, hbPlanCheck.status, hbPlanCheck.plan_expires_at, 'Android bridge heartbeat syncing');
+  }
+
   let body: unknown = {};
   try {
     body = await c.req.json();
@@ -831,6 +1053,10 @@ apiApp.get('/public/invoices/:invoiceId', async (c: Context<HonoAppEnv>) => {
     return c.json({ ok: false, error: 'Missing invoiceId.' }, 400);
   }
   const repo = getRepo(c);
+  const ownerPlan = await repo.getInvoiceOwnerPlanCheck(invoiceId);
+  if (ownerPlan.invoiceFound && !ownerPlan.active) {
+    return buildPlanInactiveResponse(c, ownerPlan.status, ownerPlan.plan_expires_at, 'hosted checkout');
+  }
   const invoice = await repo.getPublicInvoice(invoiceId, getTakaPulseEnvFallback(c));
   if (!invoice) {
     return c.json({ ok: false, error: 'Invoice not found.' }, 404);
@@ -844,6 +1070,10 @@ apiApp.post('/public/invoices/:invoiceId/takapulse', async (c: Context<HonoAppEn
     return c.json({ ok: false, error: 'Missing invoiceId.' }, 400);
   }
   const repo = getRepo(c);
+  const ownerPlan = await repo.getInvoiceOwnerPlanCheck(invoiceId);
+  if (ownerPlan.invoiceFound && !ownerPlan.active) {
+    return buildPlanInactiveResponse(c, ownerPlan.status, ownerPlan.plan_expires_at, 'hosted checkout');
+  }
   const invoice = await repo.getPublicInvoice(invoiceId, getTakaPulseEnvFallback(c));
   if (!invoice) {
     return c.json({ ok: false, error: 'Invoice not found.' }, 404);
@@ -1010,17 +1240,131 @@ apiApp.post('/public/demo-invoice', async (c: Context<HonoAppEnv>) => {
 // MERCHANT DASHBOARD ROUTES
 // ============================================================
 
-apiApp.get('/merchant/overview', async (c: Context<HonoAppEnv>) => {
+async function handleMerchantOverview(c: Context<HonoAppEnv>) {
   const repo = getRepo(c);
+  const session = await requireMerchantSession(c, repo);
+  if (!session.ok) return session.response;
+
   const gatewaySettings = await repo.getGatewaySettings();
   const overview = await repo.getMerchantOverview(
-    DEFAULT_MERCHANT_ID,
+    session.userId,
     resolveSiteOrigin(c, gatewaySettings.site_url)
   );
   return c.json({ ok: true, data: overview });
+}
+
+apiApp.get('/merchant/overview', handleMerchantOverview);
+apiApp.get('/dashboard', handleMerchantOverview);
+
+apiApp.get('/sms', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const session = await requireMerchantSession(c, repo);
+  if (!session.ok) return session.response;
+
+  const smsLogs = await repo.getMerchantSmsLogs(session.userId);
+  return c.json({
+    ok: true,
+    sms_logs: smsLogs,
+    total: smsLogs.length,
+  });
+});
+
+apiApp.post('/merchant/invoices', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const session = await requireMerchantSession(c, repo);
+  if (!session.ok) return session.response;
+
+  const planCheck = await repo.getMerchantPlanCheck(session.userId);
+  if (!planCheck.active) {
+    return buildPlanInactiveResponse(c, planCheck.status, planCheck.plan_expires_at, 'hosted checkout invoice creation');
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON body.' }, 400);
+  }
+
+  const parsed = createPaymentSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: 'Invalid invoice parameters.', details: parsed.error.issues }, 400);
+  }
+
+  const redirectCheck = validateSafeExternalUrl(parsed.data.redirect_url);
+  if (!redirectCheck.ok) {
+    return c.json({ ok: false, error: redirectCheck.error }, 400);
+  }
+
+  const invoice = await repo.createInvoice({
+    userId: session.userId,
+    sourceSite: parsed.data.source_site || 'Direct Checkout',
+    method: parsed.data.method,
+    provider: parsed.data.provider,
+    amountBdt: parsed.data.amount_bdt,
+    amountUsdt: parsed.data.amount_usdt,
+    customerName: parsed.data.customer_name || 'Customer',
+    customerPhone: normalizeBdPhone(parsed.data.customer_phone),
+    redirectUrl: redirectCheck.url,
+    expiresInMinutes: parsed.data.expires_in_minutes,
+  });
+
+  const gatewaySettings = await repo.getGatewaySettings();
+  const baseUrl = resolveSiteOrigin(c, gatewaySettings.site_url);
+  const externalCheckoutUrl = await initiateTakaPulseCheckoutSession(c, repo, invoice, baseUrl);
+
+  return c.json(
+    {
+      ok: true,
+      invoice,
+      checkout_path: `/pay/${invoice.id}`,
+      external_checkout_url: externalCheckoutUrl,
+    },
+    201
+  );
+});
+
+apiApp.post('/merchant/billing/renew', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const session = await requireMerchantSession(c, repo);
+  if (!session.ok) return session.response;
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ ok: false, error: 'Invalid JSON body.' }, 400);
+  }
+
+  const parsed = merchantRenewPlanSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      { ok: false, error: 'Provide payment provider, positive BDT amount, and valid TrxID (min 6 chars).' },
+      400
+    );
+  }
+
+  const result = await repo.submitMerchantPlanRenewal({
+    userId: session.userId,
+    provider: parsed.data.provider,
+    amountBdt: parsed.data.amount_bdt,
+    trxId: parsed.data.trx_id,
+    senderNumber: parsed.data.sender_number,
+    planName: parsed.data.plan_name,
+  });
+
+  if (!result.ok) {
+    return c.json({ ok: false, error: result.error }, result.code as 400 | 404 | 409);
+  }
+
+  return c.json({ ok: true, payment: result.payment }, 201);
 });
 
 apiApp.patch('/merchant/settings', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const session = await requireMerchantSession(c, repo);
+  if (!session.ok) return session.response;
+
   let body: unknown;
   try {
     body = await c.req.json();
@@ -1041,8 +1385,7 @@ apiApp.patch('/merchant/settings', async (c: Context<HonoAppEnv>) => {
     parsed.data.webhook_url = check.url;
   }
 
-  const repo = getRepo(c);
-  const updated = await repo.updateMerchantSettings(DEFAULT_MERCHANT_ID, {
+  const updated = await repo.updateMerchantSettings(session.userId, {
     business_name: parsed.data.business_name,
     bkash_number: parsed.data.bkash_number !== undefined ? normalizeBdPhone(parsed.data.bkash_number) : undefined,
     nagad_number: parsed.data.nagad_number !== undefined ? normalizeBdPhone(parsed.data.nagad_number) : undefined,
@@ -1055,6 +1398,15 @@ apiApp.patch('/merchant/settings', async (c: Context<HonoAppEnv>) => {
 });
 
 apiApp.post('/merchant/api-keys', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const session = await requireMerchantSession(c, repo);
+  if (!session.ok) return session.response;
+
+  const planCheck = await repo.getMerchantPlanCheck(session.userId);
+  if (!planCheck.active) {
+    return buildPlanInactiveResponse(c, planCheck.status, planCheck.plan_expires_at, 'live API keys');
+  }
+
   let body: unknown;
   try {
     body = await c.req.json();
@@ -1067,9 +1419,8 @@ apiApp.post('/merchant/api-keys', async (c: Context<HonoAppEnv>) => {
     return c.json({ ok: false, error: 'Provide a valid API key label.' }, 400);
   }
 
-  const repo = getRepo(c);
   const created = await repo.createOrRotateApiKey(
-    DEFAULT_MERCHANT_ID,
+    session.userId,
     parsed.data.label,
     parsed.data.rotate_key_id
   );
@@ -1078,12 +1429,15 @@ apiApp.post('/merchant/api-keys', async (c: Context<HonoAppEnv>) => {
 });
 
 apiApp.delete('/merchant/api-keys/:id', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const session = await requireMerchantSession(c, repo);
+  if (!session.ok) return session.response;
+
   const keyId = c.req.param('id')?.trim();
   if (!keyId) {
     return c.json({ ok: false, error: 'Missing API key id.' }, 400);
   }
-  const repo = getRepo(c);
-  const revoked = await repo.revokeApiKey(DEFAULT_MERCHANT_ID, keyId);
+  const revoked = await repo.revokeApiKey(session.userId, keyId);
   if (!revoked) {
     return c.json({ ok: false, error: 'Active API key not found.' }, 404);
   }
@@ -1091,12 +1445,15 @@ apiApp.delete('/merchant/api-keys/:id', async (c: Context<HonoAppEnv>) => {
 });
 
 apiApp.post('/merchant/webhooks/:id/resend', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const session = await requireMerchantSession(c, repo);
+  if (!session.ok) return session.response;
+
   const webhookId = c.req.param('id')?.trim();
   if (!webhookId) {
     return c.json({ ok: false, error: 'Missing webhook id.' }, 400);
   }
-  const repo = getRepo(c);
-  const result = await repo.resendWebhook(DEFAULT_MERCHANT_ID, webhookId);
+  const result = await repo.resendWebhook(session.userId, webhookId);
   if (!result.ok) {
     return c.json({ ok: false, error: result.error }, result.code as 404);
   }
@@ -1104,6 +1461,10 @@ apiApp.post('/merchant/webhooks/:id/resend', async (c: Context<HonoAppEnv>) => {
 });
 
 apiApp.post('/merchant/devices', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const access = await requireAdminBridgeAccess(c, repo);
+  if (!access.ok) return access.response;
+
   let body: unknown;
   try {
     body = await c.req.json();
@@ -1116,9 +1477,8 @@ apiApp.post('/merchant/devices', async (c: Context<HonoAppEnv>) => {
     return c.json({ ok: false, error: 'Provide a device name and SIM slot.' }, 400);
   }
 
-  const repo = getRepo(c);
   const created = await repo.registerDevice(
-    DEFAULT_MERCHANT_ID,
+    access.userId,
     parsed.data.device_name,
     parsed.data.sim_slot
   );
@@ -1127,12 +1487,15 @@ apiApp.post('/merchant/devices', async (c: Context<HonoAppEnv>) => {
 });
 
 apiApp.post('/merchant/devices/:id/rotate', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const access = await requireAdminBridgeAccess(c, repo);
+  if (!access.ok) return access.response;
+
   const deviceId = c.req.param('id')?.trim();
   if (!deviceId) {
     return c.json({ ok: false, error: 'Missing device id.' }, 400);
   }
-  const repo = getRepo(c);
-  const rotated = await repo.rotateDeviceToken(DEFAULT_MERCHANT_ID, deviceId);
+  const rotated = await repo.rotateDeviceToken(access.userId, deviceId);
   if (!rotated) {
     return c.json({ ok: false, error: 'Device not found.' }, 404);
   }
@@ -1140,6 +1503,10 @@ apiApp.post('/merchant/devices/:id/rotate', async (c: Context<HonoAppEnv>) => {
 });
 
 apiApp.post('/merchant/devices/:id/simulate-sms', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const access = await requireAdminBridgeAccess(c, repo);
+  if (!access.ok) return access.response;
+
   const deviceId = c.req.param('id')?.trim();
   if (!deviceId) {
     return c.json({ ok: false, error: 'Missing device id.' }, 400);
@@ -1164,10 +1531,9 @@ apiApp.post('/merchant/devices/:id/simulate-sms', async (c: Context<HonoAppEnv>)
   const built = buildSampleSmsBody(parsed.data.provider, parsed.data.amount_bdt, trxId, senderNumber);
   const autoParsed = parseBangladeshMfsSms(built.raw_body, built.sender_address, parsed.data.provider);
 
-  const repo = getRepo(c);
   const saved = await repo.ingestSms({
     deviceId,
-    userId: DEFAULT_MERCHANT_ID,
+    userId: access.userId,
     provider: parsed.data.provider,
     senderAddress: built.sender_address,
     senderNumber: autoParsed?.sender_number ?? senderNumber,
@@ -1221,7 +1587,8 @@ apiApp.post('/admin/auth/setup', async (c: Context<HonoAppEnv>) => {
 
   const hash = await hashPasscode(parsed.data.passcode);
   setClaimedAdminPasscodeHash(hash);
-  const token = await createAdminSessionToken();
+  const secret = await getSessionSigningSecretForContext(c);
+  const token = await createAdminSessionToken(60 * 60 * 6, secret);
   return c.json({ ok: true, token }, 201);
 });
 
@@ -1254,7 +1621,8 @@ apiApp.post('/admin/auth/login', async (c: Context<HonoAppEnv>) => {
     return c.json({ ok: false, error: 'Incorrect admin passcode.' }, 401);
   }
 
-  const token = await createAdminSessionToken();
+  const secret = await getSessionSigningSecretForContext(c);
+  const token = await createAdminSessionToken(60 * 60 * 6, secret);
   return c.json({ ok: true, token });
 });
 
@@ -1375,6 +1743,116 @@ apiApp.delete('/admin/blacklist/:id', async (c: Context<HonoAppEnv>) => {
     return c.json({ ok: false, error: 'Blacklist entry not found.' }, 404);
   }
   return c.json({ ok: true, removed_id: id });
+});
+
+apiApp.post('/admin/subscriptions/:id/approve', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+
+  const paymentId = c.req.param('id')?.trim();
+  if (!paymentId) {
+    return c.json({ ok: false, error: 'Missing subscription payment id.' }, 400);
+  }
+
+  let body: unknown = {};
+  try {
+    body = await c.req.json();
+  } catch {
+    body = {};
+  }
+  const parsed = adminReviewSubSchema.safeParse(body);
+  const days = parsed.success ? parsed.data.days : 30;
+  const note = parsed.success ? parsed.data.admin_note : '';
+
+  const repo = getRepo(c);
+  const result = await repo.reviewSubscriptionPayment(paymentId, 'approve', note, days);
+  if (!result.ok) {
+    return c.json({ ok: false, error: result.error }, result.code as 404 | 409);
+  }
+  return c.json({ ok: true, payment: result.payment, plan_expires_at: result.plan_expires_at });
+});
+
+apiApp.post('/admin/subscriptions/:id/reject', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+
+  const paymentId = c.req.param('id')?.trim();
+  if (!paymentId) {
+    return c.json({ ok: false, error: 'Missing subscription payment id.' }, 400);
+  }
+
+  let body: unknown = {};
+  try {
+    body = await c.req.json();
+  } catch {
+    body = {};
+  }
+  const parsed = adminReviewSubSchema.safeParse(body);
+  const note = parsed.success ? parsed.data.admin_note : '';
+
+  const repo = getRepo(c);
+  const result = await repo.reviewSubscriptionPayment(paymentId, 'reject', note);
+  if (!result.ok) {
+    return c.json({ ok: false, error: result.error }, result.code as 404 | 409);
+  }
+  return c.json({ ok: true, payment: result.payment, plan_expires_at: result.plan_expires_at });
+});
+
+apiApp.post('/admin/merchants/:id/extend-plan', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+
+  const userId = c.req.param('id')?.trim();
+  if (!userId) {
+    return c.json({ ok: false, error: 'Missing merchant user id.' }, 400);
+  }
+
+  let body: unknown = {};
+  try {
+    body = await c.req.json();
+  } catch {
+    body = {};
+  }
+  const parsed = adminExtendPlanSchema.safeParse(body);
+  const days = parsed.success ? parsed.data.days : 30;
+  const planName = parsed.success ? parsed.data.plan_name : undefined;
+
+  const repo = getRepo(c);
+  const result = await repo.extendMerchantPlan(userId, days, planName);
+  if (!result.ok) {
+    return c.json({ ok: false, error: result.error }, result.code as 404);
+  }
+  return c.json({
+    ok: true,
+    plan_name: result.plan_name,
+    plan_status: result.plan_status,
+    plan_expires_at: result.plan_expires_at,
+  });
+});
+
+apiApp.post('/admin/merchants/:id/expire-plan', async (c: Context<HonoAppEnv>) => {
+  if (!(await requireAdminBearer(c))) {
+    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
+  }
+  c.set('adminAuthenticated', true);
+
+  const userId = c.req.param('id')?.trim();
+  if (!userId) {
+    return c.json({ ok: false, error: 'Missing merchant user id.' }, 400);
+  }
+
+  const repo = getRepo(c);
+  const result = await repo.expireMerchantPlan(userId);
+  if (!result.ok) {
+    return c.json({ ok: false, error: result.error }, result.code as 404);
+  }
+  return c.json({ ok: true });
 });
 
 apiApp.get('/admin/settings', async (c: Context<HonoAppEnv>) => {
@@ -1706,12 +2184,17 @@ apiApp.get('/public/branding', async (c: Context<HonoAppEnv>) => {
 });
 
 apiApp.get('/auth/me', async (c: Context<HonoAppEnv>) => {
+  const repo = getRepo(c);
+  const secret = await getSessionSigningSecretForContext(c, repo);
   const cookies = parseCookieHeader(c.req.header('cookie'));
-  const session = await verifySignedUserSessionToken(cookies[USER_SESSION_COOKIE_NAME]);
+  const authHeader = c.req.header('authorization') ?? '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : undefined;
+  const session =
+    (await verifySignedUserSessionToken(cookies[USER_SESSION_COOKIE_NAME], secret)) ||
+    (await verifySignedUserSessionToken(bearerToken, secret));
   if (!session) {
     return c.json({ ok: true, authenticated: false, user: null });
   }
-  const repo = getRepo(c);
   const user = await repo.getUserById(session.uid);
   if (!user) {
     return c.json({ ok: true, authenticated: false, user: null });
@@ -1749,13 +2232,18 @@ apiApp.post('/auth/login', async (c: Context<HonoAppEnv>) => {
     return c.json({ ok: false, error: result.error }, 401);
   }
 
-  const sessionToken = await createSignedUserSessionToken({
-    uid: result.user.id,
-    email: result.user.email,
-    name: result.user.name,
-    role: result.user.role,
-    provider: 'password',
-  });
+  const secret = await getSessionSigningSecretForContext(c, repo);
+  const sessionToken = await createSignedUserSessionToken(
+    {
+      uid: result.user.id,
+      email: result.user.email,
+      name: result.user.name,
+      role: result.user.role,
+      provider: 'password',
+    },
+    60 * 60 * 24 * 7,
+    secret
+  );
 
   c.header(
     'Set-Cookie',
@@ -1798,13 +2286,18 @@ apiApp.post('/auth/signup', async (c: Context<HonoAppEnv>) => {
     return c.json({ ok: false, error: result.error }, 409);
   }
 
-  const sessionToken = await createSignedUserSessionToken({
-    uid: result.user.id,
-    email: result.user.email,
-    name: result.user.name,
-    role: result.user.role,
-    provider: 'password',
-  });
+  const secret = await getSessionSigningSecretForContext(c, repo);
+  const sessionToken = await createSignedUserSessionToken(
+    {
+      uid: result.user.id,
+      email: result.user.email,
+      name: result.user.name,
+      role: result.user.role,
+      provider: 'password',
+    },
+    60 * 60 * 24 * 7,
+    secret
+  );
 
   c.header(
     'Set-Cookie',
@@ -2035,13 +2528,18 @@ async function handleGoogleOAuthCallback(c: Context<HonoAppEnv>) {
       googleSub: profile.sub,
     });
 
-    const sessionToken = await createSignedUserSessionToken({
-      uid: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      provider: 'google',
-    });
+    const secret = await getSessionSigningSecretForContext(c, repo);
+    const sessionToken = await createSignedUserSessionToken(
+      {
+        uid: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        provider: 'google',
+      },
+      60 * 60 * 24 * 7,
+      secret
+    );
 
     const sessionCookie = buildCookieHeader(USER_SESSION_COOKIE_NAME, sessionToken, {
       path: '/',
@@ -2221,12 +2719,10 @@ apiApp.post('/admin/trigger-update', async (c: Context<HonoAppEnv>) => {
 // ============================================================
 
 apiApp.get('/apk/status', async (c: Context<HonoAppEnv>) => {
-  if (!(await requireAdminBearer(c))) {
-    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
-  }
-  c.set('adminAuthenticated', true);
-
   const repo = getRepo(c);
+  const access = await requireAdminBridgeAccess(c, repo);
+  if (!access.ok) return access.response;
+
   const [gatewaySettings, tpConfig, storedBuild] = await Promise.all([
     repo.getGatewaySettings(),
     repo.getStoredTakaPulseConfig(getEncryptionSecretMaterial(c), getTakaPulseEnvFallback(c)),
@@ -2235,7 +2731,24 @@ apiApp.get('/apk/status', async (c: Context<HonoAppEnv>) => {
 
   const resolvedBaseUrl = (tpConfig.baseUrl || resolveSiteOrigin(c, gatewaySettings.site_url)).replace(/\/+$/, '');
   const { apiUrl, bridgeSecret } = getZxStudioBridgeConfig(c);
-  const configured = Boolean(apiUrl && bridgeSecret);
+  const missingEnvVars: string[] = [];
+  if (!apiUrl) missingEnvVars.push('ZXSTUDIO_API_URL');
+  if (!bridgeSecret) missingEnvVars.push('ZXSTUDIO_BRIDGE_SECRET');
+
+  let bridgeHost = '';
+  let bridgeUrlValid = false;
+  if (apiUrl) {
+    const check = validateSafeExternalUrl(apiUrl);
+    if (check.ok && check.url) {
+      try {
+        bridgeHost = new URL(check.url).host;
+        bridgeUrlValid = true;
+      } catch {
+        bridgeHost = '';
+      }
+    }
+  }
+  const configured = missingEnvVars.length === 0 && bridgeUrlValid;
 
   let currentBuild = storedBuild;
   const requestedBuildId = c.req.query('build_id')?.trim() || currentBuild.build_id;
@@ -2301,6 +2814,8 @@ apiApp.get('/apk/status', async (c: Context<HonoAppEnv>) => {
   return c.json({
     ok: true,
     configured,
+    missing_env_vars: missingEnvVars,
+    bridge_host: bridgeHost,
     base_url: resolvedBaseUrl,
     brand_key_configured: Boolean(tpConfig.brandKey),
     brand_key_masked: maskBrandKeyPreview(tpConfig.brandKey),
@@ -2309,10 +2824,9 @@ apiApp.get('/apk/status', async (c: Context<HonoAppEnv>) => {
 });
 
 apiApp.post('/apk/request-build', async (c: Context<HonoAppEnv>) => {
-  if (!(await requireAdminBearer(c))) {
-    return c.json({ ok: false, error: 'Admin authentication required.' }, 401);
-  }
-  c.set('adminAuthenticated', true);
+  const repo = getRepo(c);
+  const access = await requireAdminBridgeAccess(c, repo);
+  if (!access.ok) return access.response;
 
   let body: unknown;
   try {
@@ -2348,7 +2862,6 @@ apiApp.post('/apk/request-build', async (c: Context<HonoAppEnv>) => {
     return c.json({ ok: false, error: 'Configured build service URL is invalid.' }, 502);
   }
 
-  const repo = getRepo(c);
   const [gatewaySettings, tpConfig] = await Promise.all([
     repo.getGatewaySettings(),
     repo.getStoredTakaPulseConfig(getEncryptionSecretMaterial(c), getTakaPulseEnvFallback(c)),

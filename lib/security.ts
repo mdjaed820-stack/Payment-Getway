@@ -102,13 +102,26 @@ export async function verifyPasscode(passcode: string, encodedHash: string): Pro
   return timingSafeEqualString(actualHex, expectedHex);
 }
 
-// Per-runtime ephemeral HMAC signing key for short-lived admin Bearer sessions.
+// Per-runtime fallback HMAC signing key when no persistent secret material is supplied.
 const globalSigningState = globalThis as unknown as {
   __takapulseSessionKey?: string;
   __takapulseAdminPasscodeHash?: string | null;
 };
 
-function getSessionSigningSecret(): string {
+function getSessionSigningSecret(secretMaterial?: string): string {
+  const supplied = (secretMaterial ?? '').trim();
+  if (supplied) {
+    return supplied;
+  }
+  const envFallback = (
+    process.env.SETTINGS_ENCRYPTION_KEY ??
+    process.env.ADMIN_PASSCODE ??
+    process.env.DEPLOYMENT_UPDATE_TOKEN ??
+    ''
+  ).trim();
+  if (envFallback) {
+    return envFallback;
+  }
   if (!globalSigningState.__takapulseSessionKey) {
     const raw = new Uint8Array(32);
     crypto.getRandomValues(raw);
@@ -125,15 +138,21 @@ export function setClaimedAdminPasscodeHash(hash: string): void {
   globalSigningState.__takapulseAdminPasscodeHash = hash;
 }
 
-export async function createAdminSessionToken(ttlSeconds = 60 * 60 * 6): Promise<string> {
+export async function createAdminSessionToken(
+  ttlSeconds = 60 * 60 * 6,
+  secretMaterial?: string
+): Promise<string> {
   const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
   const nonce = bytesToHex(crypto.getRandomValues(new Uint8Array(8)));
   const payload = `admin:${exp}:${nonce}`;
-  const sig = await sha256Hex(`${payload}:${getSessionSigningSecret()}`);
+  const sig = await sha256Hex(`${payload}:${getSessionSigningSecret(secretMaterial)}`);
   return `${payload}.${sig}`;
 }
 
-export async function verifyAdminSessionToken(token: string | undefined): Promise<boolean> {
+export async function verifyAdminSessionToken(
+  token: string | undefined,
+  secretMaterial?: string
+): Promise<boolean> {
   if (!token) return false;
   const dotIdx = token.lastIndexOf('.');
   if (dotIdx <= 0) return false;
@@ -143,7 +162,7 @@ export async function verifyAdminSessionToken(token: string | undefined): Promis
   if (parts.length !== 3 || parts[0] !== 'admin') return false;
   const exp = Number.parseInt(parts[1], 10);
   if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) return false;
-  const expectedSig = await sha256Hex(`${payload}:${getSessionSigningSecret()}`);
+  const expectedSig = await sha256Hex(`${payload}:${getSessionSigningSecret(secretMaterial)}`);
   return timingSafeEqualString(sig, expectedSig);
 }
 
@@ -363,26 +382,28 @@ async function hmacSha256Hex(message: string, secret: string): Promise<string> {
 
 export async function createSignedUserSessionToken(
   data: Omit<SignedUserSessionPayload, 'exp'>,
-  ttlSeconds = 60 * 60 * 24 * 7
+  ttlSeconds = 60 * 60 * 24 * 7,
+  secretMaterial?: string
 ): Promise<string> {
   const payload: SignedUserSessionPayload = {
     ...data,
     exp: Math.floor(Date.now() / 1000) + ttlSeconds,
   };
   const encoded = toBase64Url(JSON.stringify(payload));
-  const sig = await hmacSha256Hex(encoded, getSessionSigningSecret());
+  const sig = await hmacSha256Hex(encoded, getSessionSigningSecret(secretMaterial));
   return `${encoded}.${sig}`;
 }
 
 export async function verifySignedUserSessionToken(
-  token: string | undefined
+  token: string | undefined,
+  secretMaterial?: string
 ): Promise<SignedUserSessionPayload | null> {
   if (!token) return null;
   const dotIdx = token.lastIndexOf('.');
   if (dotIdx <= 0) return null;
   const encoded = token.slice(0, dotIdx);
   const sig = token.slice(dotIdx + 1);
-  const expectedSig = await hmacSha256Hex(encoded, getSessionSigningSecret());
+  const expectedSig = await hmacSha256Hex(encoded, getSessionSigningSecret(secretMaterial));
   if (!timingSafeEqualString(sig, expectedSig)) return null;
   try {
     const parsed = JSON.parse(fromBase64Url(encoded)) as SignedUserSessionPayload;

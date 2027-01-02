@@ -21,6 +21,7 @@ import CopyButton from '@/components/CopyButton';
 import HighlightText from '@/components/HighlightText';
 import ScrollReveal from '@/components/ScrollReveal';
 import { useToast } from '@/components/ToastProvider';
+import { formatClientFetchError, readApiJson } from '@/lib/http-client';
 import { formatRelativeTime } from '@/lib/sms-parser';
 import type { ApiKeyRecord, MerchantOverviewResponse, PayDeviceRecord, WebhookLogRecord } from '@/lib/types';
 
@@ -82,12 +83,13 @@ export default function ApiWebhooksPanel({
     try {
       const res = await fetch('/api/merchant/api-keys', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ label: clean }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setKeyFeedback({ type: 'err', text: data.error || 'Could not issue API key.' });
+      const { data, errorText } = await readApiJson<{ ok?: boolean; raw_key?: string; error?: string }>(res);
+      if (!res.ok || !data?.ok || !data.raw_key) {
+        setKeyFeedback({ type: 'err', text: errorText || `Could not issue API key (HTTP ${res.status}).` });
         return;
       }
       setRevealedKey({ label: clean, key: data.raw_key });
@@ -98,8 +100,8 @@ export default function ApiWebhooksPanel({
       });
       showToast(`Issued X-API-Key for ${clean}`, 'success');
       await onRefresh();
-    } catch {
-      setKeyFeedback({ type: 'err', text: 'Network error while generating API key.' });
+    } catch (err) {
+      setKeyFeedback({ type: 'err', text: formatClientFetchError(err, 'generating API key') });
     } finally {
       setKeyBusy(false);
     }
@@ -117,12 +119,13 @@ export default function ApiWebhooksPanel({
       const baseLabel = key.label.replace(/\s*\(Rotated\)$/i, '');
       const res = await fetch('/api/merchant/api-keys', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ label: baseLabel, rotate_key_id: key.id }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setKeyFeedback({ type: 'err', text: data.error || 'Could not rotate API key.' });
+      const { data, errorText } = await readApiJson<{ ok?: boolean; raw_key?: string; error?: string }>(res);
+      if (!res.ok || !data?.ok || !data.raw_key) {
+        setKeyFeedback({ type: 'err', text: errorText || `Could not rotate API key (HTTP ${res.status}).` });
         return;
       }
       setRevealedKey({ label: baseLabel, key: data.raw_key });
@@ -132,8 +135,8 @@ export default function ApiWebhooksPanel({
       });
       showToast(`Rotated API key for ${baseLabel}`, 'success');
       await onRefresh();
-    } catch {
-      setKeyFeedback({ type: 'err', text: 'Network error while rotating API key.' });
+    } catch (err) {
+      setKeyFeedback({ type: 'err', text: formatClientFetchError(err, 'rotating API key') });
     } finally {
       setKeyBusy(false);
     }
@@ -145,17 +148,18 @@ export default function ApiWebhooksPanel({
     try {
       const res = await fetch(`/api/merchant/api-keys/${encodeURIComponent(keyId)}`, {
         method: 'DELETE',
+        credentials: 'include',
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setKeyFeedback({ type: 'err', text: data.error || 'Could not revoke API key.' });
+      const { data, errorText } = await readApiJson<{ ok?: boolean; error?: string }>(res);
+      if (!res.ok || !data?.ok) {
+        setKeyFeedback({ type: 'err', text: errorText || `Could not revoke API key (HTTP ${res.status}).` });
         return;
       }
       setKeyFeedback({ type: 'ok', text: `Revoked X-API-Key for "${label}".` });
       showToast(`Revoked key for ${label}`, 'info');
       await onRefresh();
-    } catch {
-      setKeyFeedback({ type: 'err', text: 'Network error while revoking key.' });
+    } catch (err) {
+      setKeyFeedback({ type: 'err', text: formatClientFetchError(err, 'revoking API key') });
     } finally {
       setKeyBusy(false);
     }
@@ -168,6 +172,7 @@ export default function ApiWebhooksPanel({
     try {
       const res = await fetch('/api/merchant/settings', {
         method: 'PATCH',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           business_name: businessName.trim(),
@@ -177,16 +182,16 @@ export default function ApiWebhooksPanel({
           webhook_url: webhookUrl.trim(),
         }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setSettingsMsg({ type: 'err', text: data.error || 'Failed to save merchant settings.' });
+      const { data, errorText } = await readApiJson<{ ok?: boolean; error?: string }>(res);
+      if (!res.ok || !data?.ok) {
+        setSettingsMsg({ type: 'err', text: errorText || `Failed to save merchant settings (HTTP ${res.status}).` });
         return;
       }
       setSettingsMsg({ type: 'ok', text: 'Personal wallet numbers and webhook URL updated.' });
       showToast('Wallet & webhook settings saved', 'success');
       await onRefresh();
-    } catch {
-      setSettingsMsg({ type: 'err', text: 'Network error while saving settings.' });
+    } catch (err) {
+      setSettingsMsg({ type: 'err', text: formatClientFetchError(err, 'saving settings') });
     } finally {
       setSavingSettings(false);
     }
@@ -198,17 +203,23 @@ export default function ApiWebhooksPanel({
     try {
       const res = await fetch(`/api/merchant/webhooks/${encodeURIComponent(log.id)}/resend`, {
         method: 'POST',
+        credentials: 'include',
       });
-      const json = await res.json();
-      if (!res.ok || !json.ok) {
+      const { data: json, errorText } = await readApiJson<{
+        ok?: boolean;
+        webhook?: WebhookLogRecord;
+        error?: string;
+      }>(res);
+      if (!res.ok || !json?.ok || !json.webhook) {
+        const msg = errorText || `Could not resend webhook delivery (HTTP ${res.status}).`;
         setWebhookFeedback({
           type: 'err',
-          text: json.error || 'Could not resend webhook delivery.',
+          text: msg,
         });
-        showToast(json.error || 'Webhook resend failed', 'error');
+        showToast(msg, 'error');
         return;
       }
-      const updated = json.webhook as WebhookLogRecord;
+      const updated = json.webhook;
       if (updated.status === 'delivered') {
         const msg = `Webhook re-delivered to ${updated.source_site} (HTTP ${updated.http_status}, attempt #${updated.attempt_count}).`;
         setWebhookFeedback({ type: 'ok', text: msg });
@@ -219,8 +230,8 @@ export default function ApiWebhooksPanel({
         showToast(`Retry failed for ${updated.source_site}`, 'error');
       }
       await onRefresh();
-    } catch {
-      setWebhookFeedback({ type: 'err', text: 'Network error while resending webhook.' });
+    } catch (err) {
+      setWebhookFeedback({ type: 'err', text: formatClientFetchError(err, 'resending webhook') });
     } finally {
       setResendingId(null);
     }
@@ -242,17 +253,17 @@ export default function ApiWebhooksPanel({
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-zinc-400">
-                Issue a dedicated <span className="font-mono text-zinc-200">X-API-Key</span> per website—all sharing one Android SMS Forwarder device with zero duplicate records.
+                Issue a dedicated <span className="font-mono text-zinc-200">X-API-Key</span> per website—all sharing your verified SIM sync feed with zero duplicate records.
               </p>
             </div>
             <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs shrink-0">
               <Smartphone className="h-4 w-4 text-emerald-400 shrink-0" aria-hidden="true" />
               <div className="leading-tight">
                 <p className="font-semibold text-emerald-200">
-                  Shared Bridge: {primaryDevice ? primaryDevice.device_name : 'No device paired'}
+                  SIM Sync Feed: {primaryDevice ? primaryDevice.device_name : 'Managed Gateway'}
                 </p>
                 <p className="text-[11px] text-emerald-400/90 tabular-nums">
-                  {activeKeysCount} active sites · 1 shared Android feed
+                  {activeKeysCount} active sites · Shared auto-verify
                 </p>
               </div>
             </div>

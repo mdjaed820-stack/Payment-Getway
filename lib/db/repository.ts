@@ -23,6 +23,7 @@ import type {
   AdminMerchantSummary,
   AdminOverviewResponse,
   AdminPaymentSettingsPayload,
+  AdminSubscriptionPaymentRow,
   ApiKeyRecord,
   ApkBuildStateRecord,
   ApkBuildStatus,
@@ -35,6 +36,8 @@ import type {
   GatewaySettingsRecord,
   InvoiceRecord,
   MerchantOverviewResponse,
+  MerchantPlanStatus,
+  MerchantSubscriptionSummary,
   PayDeviceRecord,
   PaymentMethod,
   PaymentProvider,
@@ -45,6 +48,7 @@ import type {
   SiteRevenueSummary,
   SmsLogRecord,
   StoredGatewaySettingsRecord,
+  SubscriptionPaymentRecord,
   UsedBep20TxRecord,
   UserRecord,
   WebhookDeliveryStatus,
@@ -56,6 +60,8 @@ const DEFAULT_SETTINGS_ID = 'global';
 const DEFAULT_USDT_BDT_RATE = 122;
 export const DEFAULT_SITE_NAME = 'TakaPulse';
 export const DEFAULT_SITE_TAGLINE = 'Personal Payment Gateway & SMS Auto-Verifier';
+export const DEFAULT_PLAN_NAME = 'Pro Monthly (30 Days)';
+export const DEFAULT_MONTHLY_PRICE_BDT = 500;
 
 const COOLDOWN_WINDOW_MS = 5 * 60_000;
 const COOLDOWN_DURATION_MS = 90_000;
@@ -72,6 +78,7 @@ interface MemoryStoreState {
   fraud_blacklist: FraudBlacklistRecord[];
   fraud_attempts: FraudAttemptRecord[];
   used_bep20_txs: UsedBep20TxRecord[];
+  subscription_payments: SubscriptionPaymentRecord[];
   gateway_settings: StoredGatewaySettingsRecord;
   settings: Record<string, { value: string; updated_at: string }>;
 }
@@ -94,6 +101,53 @@ function daysAgoIso(days: number): string {
 
 function minutesFromNowIso(minutes: number): string {
   return new Date(Date.now() + minutes * 60_000).toISOString();
+}
+
+function daysFromNowIso(days: number): string {
+  return new Date(Date.now() + days * 86_400_000).toISOString();
+}
+
+function extendIsoByDays(currentIso: string | null | undefined, days: number): string {
+  const nowMs = Date.now();
+  const existingMs = currentIso ? Date.parse(currentIso) : Number.NaN;
+  const baseMs = Number.isFinite(existingMs) && existingMs > nowMs ? existingMs : nowMs;
+  return new Date(baseMs + days * 86_400_000).toISOString();
+}
+
+export function computeUserPlanState(user: Pick<UserRecord, 'plan_name' | 'plan_status' | 'plan_expires_at'>): {
+  plan_name: string;
+  plan_status: MerchantPlanStatus;
+  effective_status: MerchantPlanStatus;
+  is_active: boolean;
+  plan_expires_at: string | null;
+  days_remaining: number;
+} {
+  const planName = (user.plan_name || '').trim() || DEFAULT_PLAN_NAME;
+  const rawStatus: MerchantPlanStatus =
+    user.plan_status === 'active' || user.plan_status === 'pending' || user.plan_status === 'expired'
+      ? user.plan_status
+      : 'pending';
+  const expiresAt = user.plan_expires_at ? String(user.plan_expires_at).trim() : null;
+  const expMs = expiresAt ? Date.parse(expiresAt) : Number.NaN;
+  const nowMs = Date.now();
+
+  const hasFutureExpiry = Number.isFinite(expMs) && expMs > nowMs;
+  const isActive = rawStatus === 'active' && hasFutureExpiry;
+  const effectiveStatus: MerchantPlanStatus = isActive
+    ? 'active'
+    : rawStatus === 'active' && !hasFutureExpiry
+      ? 'expired'
+      : rawStatus;
+  const daysRemaining = isActive ? Math.max(1, Math.ceil((expMs - nowMs) / 86_400_000)) : 0;
+
+  return {
+    plan_name: planName,
+    plan_status: rawStatus,
+    effective_status: effectiveStatus,
+    is_active: isActive,
+    plan_expires_at: expiresAt,
+    days_remaining: daysRemaining,
+  };
 }
 
 function isSameUtcDay(isoDate: string): boolean {
@@ -120,6 +174,9 @@ async function getMemoryStore(): Promise<MemoryStoreState> {
     const existing = globalMemory.__takapulseMemoryStoreV2;
     if (!existing.used_bep20_txs) {
       existing.used_bep20_txs = [];
+    }
+    if (!existing.subscription_payments) {
+      existing.subscription_payments = [];
     }
     if (!existing.gateway_settings) {
       existing.gateway_settings = {
@@ -228,6 +285,9 @@ async function getMemoryStore(): Promise<MemoryStoreState> {
         rocket_number: '019123456789',
         webhook_url: 'https://hooks.boostgrid.example/takapulse',
         webhook_secret: demoSecret,
+        plan_name: DEFAULT_PLAN_NAME,
+        plan_status: 'active',
+        plan_expires_at: daysFromNowIso(26),
         created_at: daysAgoIso(32),
         updated_at: minutesAgoIso(18),
       },
@@ -242,6 +302,9 @@ async function getMemoryStore(): Promise<MemoryStoreState> {
         rocket_number: '019990011224',
         webhook_url: 'https://api.sylhetcloud.example/webhooks/mfs',
         webhook_secret: 'whsec_demo_4a2c7e9f1b0d',
+        plan_name: DEFAULT_PLAN_NAME,
+        plan_status: 'expired',
+        plan_expires_at: daysAgoIso(3),
         created_at: daysAgoIso(45),
         updated_at: minutesAgoIso(95),
       },
@@ -773,6 +836,21 @@ async function getMemoryStore(): Promise<MemoryStoreState> {
       },
     ],
     used_bep20_txs: [],
+    subscription_payments: [
+      {
+        id: 'subpay_demo_01',
+        user_id: 'usr_merchant_sylhet',
+        plan_name: DEFAULT_PLAN_NAME,
+        provider: 'bkash',
+        amount_bdt: DEFAULT_MONTHLY_PRICE_BDT,
+        trx_id: 'BKA5R9M2X4',
+        sender_number: '01799001122',
+        status: 'pending',
+        admin_note: '',
+        reviewed_at: null,
+        created_at: minutesAgoIso(35),
+      },
+    ],
     gateway_settings: {
       bep20_wallet_address: DEFAULT_BEP20_WALLET_ADDRESS,
       bep20_api_url: '',
@@ -1087,7 +1165,85 @@ export class GatewayRepository {
     return { flagged: shouldFlag, cooldownSeconds };
   }
 
+  async getOrCreateSessionSigningSecret(): Promise<string | undefined> {
+    const g = globalThis as unknown as { __tpPersistedSessionSecret?: string };
+    if (g.__tpPersistedSessionSecret) {
+      return g.__tpPersistedSessionSecret;
+    }
+    if (this.db) {
+      try {
+        const existing = await this.db
+          .prepare('SELECT value FROM settings WHERE key = ? LIMIT 1')
+          .bind('session_signing_secret')
+          .first<{ value: string }>();
+        if (existing?.value && existing.value.trim().length >= 32) {
+          g.__tpPersistedSessionSecret = existing.value.trim();
+          return g.__tpPersistedSessionSecret;
+        }
+        const generated = generateToken('tp_sess', 24);
+        await this.db
+          .prepare(
+            `INSERT OR IGNORE INTO settings (key, value, updated_at)
+             VALUES (?, ?, ?)`
+          )
+          .bind('session_signing_secret', generated, nowIso())
+          .run();
+        const confirmed = await this.db
+          .prepare('SELECT value FROM settings WHERE key = ? LIMIT 1')
+          .bind('session_signing_secret')
+          .first<{ value: string }>();
+        const finalVal = confirmed?.value?.trim() || generated;
+        g.__tpPersistedSessionSecret = finalVal;
+        return finalVal;
+      } catch {
+        return undefined;
+      }
+    }
+    const store = await getMemoryStore();
+    if (!store.settings.session_signing_secret?.value) {
+      store.settings.session_signing_secret = {
+        value: generateToken('tp_sess', 24),
+        updated_at: nowIso(),
+      };
+    }
+    g.__tpPersistedSessionSecret = store.settings.session_signing_secret.value;
+    return g.__tpPersistedSessionSecret;
+  }
+
+  async getMerchantSmsLogs(userId: string): Promise<SmsLogRecord[]> {
+    if (this.db) {
+      const res = await this.db
+        .prepare('SELECT * FROM sms_logs WHERE user_id = ? ORDER BY received_at DESC LIMIT 100')
+        .bind(userId)
+        .all<SmsLogRecord>()
+        .catch(() => ({ results: [] as SmsLogRecord[], success: true, meta: {} }));
+      return res.results ?? [];
+    }
+    const store = await getMemoryStore();
+    return [...store.sms_logs.filter((s) => s.user_id === userId)].sort((a, b) =>
+      b.received_at.localeCompare(a.received_at)
+    );
+  }
+
   async getMerchantOverview(userId: string, baseUrl: string): Promise<MerchantOverviewResponse> {
+    const adminPaySettings = await this.getPaymentGatewaySettingsAdmin().catch(() => ({
+      takapulse_enabled: false,
+      takapulse_base_url: '',
+      has_brand_key: false,
+      manual_bkash_enabled: true,
+      manual_bkash_number: '01712345678',
+      manual_nagad_enabled: true,
+      manual_nagad_number: '01812345678',
+      manual_rocket_enabled: true,
+      manual_rocket_number: '019123456789',
+      updated_at: nowIso(),
+    }));
+    const billingNumbers = {
+      bkash: adminPaySettings.manual_bkash_number || '01712345678',
+      nagad: adminPaySettings.manual_nagad_number || '01812345678',
+      rocket: adminPaySettings.manual_rocket_number || '019123456789',
+    };
+
     if (this.db) {
       const user = await this.db
         .prepare('SELECT * FROM users WHERE id = ? LIMIT 1')
@@ -1097,27 +1253,57 @@ export class GatewayRepository {
         throw new Error('Merchant account not found.');
       }
 
-      const [keysRes, devicesRes, smsRes, invRes, whRes] = await Promise.all([
-        this.db.prepare('SELECT * FROM api_keys WHERE user_id = ? ORDER BY created_at DESC LIMIT 20').bind(userId).all<ApiKeyRecord>(),
-        this.db.prepare('SELECT * FROM pay_devices WHERE user_id = ? ORDER BY created_at DESC LIMIT 20').bind(userId).all<PayDeviceRecord>(),
-        this.db.prepare('SELECT * FROM sms_logs WHERE user_id = ? ORDER BY received_at DESC LIMIT 60').bind(userId).all<SmsLogRecord>(),
-        this.db.prepare('SELECT * FROM invoices WHERE user_id = ? ORDER BY created_at DESC LIMIT 80').bind(userId).all<InvoiceRecord>(),
-        this.db.prepare('SELECT * FROM webhook_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 30').bind(userId).all<WebhookLogRecord>(),
+      const [keysRes, devicesRes, smsRes, invRes, whRes, subPayRes] = await Promise.all([
+        this.db
+          .prepare('SELECT * FROM api_keys WHERE user_id = ? ORDER BY created_at DESC LIMIT 20')
+          .bind(userId)
+          .all<ApiKeyRecord>()
+          .catch(() => ({ results: [] as ApiKeyRecord[], success: true, meta: {} })),
+        this.db
+          .prepare('SELECT * FROM pay_devices WHERE user_id = ? ORDER BY created_at DESC LIMIT 20')
+          .bind(userId)
+          .all<PayDeviceRecord>()
+          .catch(() => ({ results: [] as PayDeviceRecord[], success: true, meta: {} })),
+        this.db
+          .prepare('SELECT * FROM sms_logs WHERE user_id = ? ORDER BY received_at DESC LIMIT 60')
+          .bind(userId)
+          .all<SmsLogRecord>()
+          .catch(() => ({ results: [] as SmsLogRecord[], success: true, meta: {} })),
+        this.db
+          .prepare('SELECT * FROM invoices WHERE user_id = ? ORDER BY created_at DESC LIMIT 80')
+          .bind(userId)
+          .all<InvoiceRecord>()
+          .catch(() => ({ results: [] as InvoiceRecord[], success: true, meta: {} })),
+        this.db
+          .prepare('SELECT * FROM webhook_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 30')
+          .bind(userId)
+          .all<WebhookLogRecord>()
+          .catch(() => ({ results: [] as WebhookLogRecord[], success: true, meta: {} })),
+        this.db
+          .prepare('SELECT * FROM subscription_payments WHERE user_id = ? ORDER BY created_at DESC LIMIT 15')
+          .bind(userId)
+          .all<SubscriptionPaymentRecord>()
+          .catch(() => ({ results: [] as SubscriptionPaymentRecord[], success: true, meta: {} })),
       ]);
 
       return this.buildMerchantOverviewPayload(
         user,
-        keysRes.results,
-        devicesRes.results,
-        smsRes.results,
-        invRes.results,
-        whRes.results,
+        keysRes.results ?? [],
+        devicesRes.results ?? [],
+        smsRes.results ?? [],
+        invRes.results ?? [],
+        whRes.results ?? [],
+        subPayRes.results ?? [],
+        billingNumbers,
         baseUrl
       );
     }
 
     const store = await getMemoryStore();
-    const user = store.users.find((u) => u.id === userId) ?? store.users[0];
+    const user = store.users.find((u) => u.id === userId);
+    if (!user) {
+      throw new Error('Merchant account not found.');
+    }
     return this.buildMerchantOverviewPayload(
       user,
       store.api_keys.filter((k) => k.user_id === user.id),
@@ -1125,6 +1311,8 @@ export class GatewayRepository {
       [...store.sms_logs.filter((s) => s.user_id === user.id)].sort((a, b) => b.received_at.localeCompare(a.received_at)),
       [...store.invoices.filter((i) => i.user_id === user.id)].sort((a, b) => b.created_at.localeCompare(a.created_at)),
       [...store.webhook_logs.filter((w) => w.user_id === user.id)].sort((a, b) => b.created_at.localeCompare(a.created_at)),
+      [...store.subscription_payments.filter((p) => p.user_id === user.id)].sort((a, b) => b.created_at.localeCompare(a.created_at)),
+      billingNumbers,
       baseUrl
     );
   }
@@ -1136,6 +1324,8 @@ export class GatewayRepository {
     smsLogs: SmsLogRecord[],
     invoices: InvoiceRecord[],
     webhookLogs: WebhookLogRecord[],
+    subPayments: SubscriptionPaymentRecord[],
+    billingNumbers: { bkash: string; nagad: string; rocket: string },
     baseUrl: string
   ): MerchantOverviewResponse {
     const dailyVerifiedBdt = invoices
@@ -1206,12 +1396,20 @@ export class GatewayRepository {
 
     const { webhook_secret, ...safeUser } = user;
     const normalizedBase = baseUrl.replace(/\/$/, '');
+    const planState = computeUserPlanState(user);
+    const subscription: MerchantSubscriptionSummary = {
+      ...planState,
+      monthly_price_bdt: DEFAULT_MONTHLY_PRICE_BDT,
+      payment_numbers: billingNumbers,
+      recent_payments: subPayments,
+    };
 
     return {
       merchant: {
         ...safeUser,
         webhook_secret_preview: webhook_secret ? `${webhook_secret.slice(0, 10)}••••` : 'Not set',
       },
+      subscription,
       stats: {
         daily_verified_bdt: Math.round(dailyVerifiedBdt * 100) / 100,
         monthly_verified_bdt: Math.round(monthlyVerifiedBdt * 100) / 100,
@@ -1707,26 +1905,30 @@ export class GatewayRepository {
           };
         }
       } catch {
-        // Fallback for older D1 schema lacking new columns
-        const row = await this.db
-          .prepare('SELECT bep20_wallet_address, bep20_api_url, usdt_bdt_rate, updated_at FROM gateway_settings WHERE id = ? LIMIT 1')
-          .bind(DEFAULT_SETTINGS_ID)
-          .first<Record<string, unknown>>();
-        if (row) {
-          return {
-            bep20_wallet_address: String(row.bep20_wallet_address || DEFAULT_BEP20_WALLET_ADDRESS),
-            bep20_api_url: String(row.bep20_api_url || ''),
-            usdt_bdt_rate: Number(row.usdt_bdt_rate) > 0 ? Number(row.usdt_bdt_rate) : DEFAULT_USDT_BDT_RATE,
-            site_name: DEFAULT_SITE_NAME,
-            site_tagline: DEFAULT_SITE_TAGLINE,
-            site_url: '',
-            logo_url: '',
-            favicon_url: '',
-            google_auth_enabled: false,
-            google_client_id: '',
-            google_client_secret_enc: '',
-            updated_at: String(row.updated_at || nowIso()),
-          };
+        // Fallback for older D1 schema lacking new columns or missing gateway_settings table
+        try {
+          const row = await this.db
+            .prepare('SELECT bep20_wallet_address, bep20_api_url, usdt_bdt_rate, updated_at FROM gateway_settings WHERE id = ? LIMIT 1')
+            .bind(DEFAULT_SETTINGS_ID)
+            .first<Record<string, unknown>>();
+          if (row) {
+            return {
+              bep20_wallet_address: String(row.bep20_wallet_address || DEFAULT_BEP20_WALLET_ADDRESS),
+              bep20_api_url: String(row.bep20_api_url || ''),
+              usdt_bdt_rate: Number(row.usdt_bdt_rate) > 0 ? Number(row.usdt_bdt_rate) : DEFAULT_USDT_BDT_RATE,
+              site_name: DEFAULT_SITE_NAME,
+              site_tagline: DEFAULT_SITE_TAGLINE,
+              site_url: '',
+              logo_url: '',
+              favicon_url: '',
+              google_auth_enabled: false,
+              google_client_id: '',
+              google_client_secret_enc: '',
+              updated_at: String(row.updated_at || nowIso()),
+            };
+          }
+        } catch {
+          // Table missing; return safe defaults below
         }
       }
       return {
@@ -2327,6 +2529,9 @@ export class GatewayRepository {
       rocket_number: '',
       webhook_url: '',
       webhook_secret: generateToken('whsec', 20),
+      plan_name: DEFAULT_PLAN_NAME,
+      plan_status: 'pending',
+      plan_expires_at: null,
       created_at: now,
       updated_at: now,
     };
@@ -2406,6 +2611,9 @@ export class GatewayRepository {
       rocket_number: '',
       webhook_url: '',
       webhook_secret: generateToken('whsec', 20),
+      plan_name: DEFAULT_PLAN_NAME,
+      plan_status: 'pending',
+      plan_expires_at: null,
       created_at: now,
       updated_at: now,
     };
@@ -3734,31 +3942,403 @@ export class GatewayRepository {
     return { ok: true, code: 200, sms, invoice };
   }
 
+  async getMerchantPlanCheck(userId: string): Promise<{
+    found: boolean;
+    active: boolean;
+    status: MerchantPlanStatus;
+    plan_name: string;
+    plan_expires_at: string | null;
+    days_remaining: number;
+  }> {
+    const user = await this.getUserById(userId);
+    if (!user) {
+      return {
+        found: false,
+        active: false,
+        status: 'expired',
+        plan_name: DEFAULT_PLAN_NAME,
+        plan_expires_at: null,
+        days_remaining: 0,
+      };
+    }
+    const state = computeUserPlanState(user);
+    return {
+      found: true,
+      active: state.is_active,
+      status: state.effective_status,
+      plan_name: state.plan_name,
+      plan_expires_at: state.plan_expires_at,
+      days_remaining: state.days_remaining,
+    };
+  }
+
+  async getInvoiceOwnerPlanCheck(invoiceIdOrTrackId: string): Promise<{
+    invoiceFound: boolean;
+    userId: string | null;
+    active: boolean;
+    status: MerchantPlanStatus;
+    plan_expires_at: string | null;
+  }> {
+    let ownerId: string | null = null;
+    if (this.db) {
+      const inv = await this.db
+        .prepare('SELECT user_id FROM invoices WHERE id = ? OR track_id = ? LIMIT 1')
+        .bind(invoiceIdOrTrackId, invoiceIdOrTrackId)
+        .first<{ user_id: string }>();
+      ownerId = inv?.user_id ?? null;
+    } else {
+      const store = await getMemoryStore();
+      const inv = store.invoices.find(
+        (i) => i.id === invoiceIdOrTrackId || i.track_id === invoiceIdOrTrackId
+      );
+      ownerId = inv?.user_id ?? null;
+    }
+    if (!ownerId) {
+      return {
+        invoiceFound: false,
+        userId: null,
+        active: false,
+        status: 'expired',
+        plan_expires_at: null,
+      };
+    }
+    const check = await this.getMerchantPlanCheck(ownerId);
+    return {
+      invoiceFound: true,
+      userId: ownerId,
+      active: check.active,
+      status: check.status,
+      plan_expires_at: check.plan_expires_at,
+    };
+  }
+
+  async submitMerchantPlanRenewal(input: {
+    userId: string;
+    provider: PaymentProvider;
+    amountBdt: number;
+    trxId: string;
+    senderNumber?: string;
+    planName?: string;
+  }): Promise<
+    | { ok: true; payment: SubscriptionPaymentRecord }
+    | { ok: false; code: number; error: string }
+  > {
+    const trxId = normalizeTrxId(input.trxId);
+    if (trxId.length < 6) {
+      return { ok: false, code: 400, error: 'Enter a valid Transaction ID (at least 6 characters).' };
+    }
+    const senderNumber = normalizeBdPhone(input.senderNumber || '');
+    const planName = (input.planName || '').trim() || DEFAULT_PLAN_NAME;
+    const now = nowIso();
+    const id = generateShortId('subpay');
+
+    if (this.db) {
+      const user = await this.getUserById(input.userId);
+      if (!user) {
+        return { ok: false, code: 404, error: 'Merchant account not found.' };
+      }
+
+      const duplicate = await this.db
+        .prepare('SELECT id FROM subscription_payments WHERE trx_id = ? AND provider = ? LIMIT 1')
+        .bind(trxId, input.provider)
+        .first<{ id: string }>();
+      if (duplicate) {
+        return {
+          ok: false,
+          code: 409,
+          error: 'This Transaction ID has already been submitted for a subscription payment.',
+        };
+      }
+
+      await this.db
+        .prepare(
+          `INSERT INTO subscription_payments (id, user_id, plan_name, provider, amount_bdt, trx_id, sender_number, status, admin_note, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', '', ?)`
+        )
+        .bind(id, input.userId, planName, input.provider, input.amountBdt, trxId, senderNumber, now)
+        .run();
+
+      const planState = computeUserPlanState(user);
+      if (!planState.is_active) {
+        try {
+          await this.db
+            .prepare('UPDATE users SET plan_name = ?, plan_status = ?, updated_at = ? WHERE id = ?')
+            .bind(planName, 'pending', now, input.userId)
+            .run();
+        } catch {
+          // Guard if users table lacks plan columns on older D1 instances
+        }
+      }
+
+      return {
+        ok: true,
+        payment: {
+          id,
+          user_id: input.userId,
+          plan_name: planName,
+          provider: input.provider,
+          amount_bdt: input.amountBdt,
+          trx_id: trxId,
+          sender_number: senderNumber,
+          status: 'pending',
+          admin_note: '',
+          reviewed_at: null,
+          created_at: now,
+        },
+      };
+    }
+
+    const store = await getMemoryStore();
+    const user = store.users.find((u) => u.id === input.userId);
+    if (!user) {
+      return { ok: false, code: 404, error: 'Merchant account not found.' };
+    }
+    if (
+      store.subscription_payments.some(
+        (p) => p.trx_id === trxId && p.provider === input.provider
+      )
+    ) {
+      return {
+        ok: false,
+        code: 409,
+        error: 'This Transaction ID has already been submitted for a subscription payment.',
+      };
+    }
+
+    const payment: SubscriptionPaymentRecord = {
+      id,
+      user_id: input.userId,
+      plan_name: planName,
+      provider: input.provider,
+      amount_bdt: input.amountBdt,
+      trx_id: trxId,
+      sender_number: senderNumber,
+      status: 'pending',
+      admin_note: '',
+      reviewed_at: null,
+      created_at: now,
+    };
+    store.subscription_payments.unshift(payment);
+
+    const planState = computeUserPlanState(user);
+    if (!planState.is_active) {
+      user.plan_name = planName;
+      user.plan_status = 'pending';
+      user.updated_at = now;
+    }
+
+    return { ok: true, payment };
+  }
+
+  async reviewSubscriptionPayment(
+    paymentId: string,
+    decision: 'approve' | 'reject',
+    adminNote = '',
+    days = 30
+  ): Promise<
+    | { ok: true; payment: SubscriptionPaymentRecord; plan_expires_at: string | null }
+    | { ok: false; code: number; error: string }
+  > {
+    const now = nowIso();
+    const safeDays = Math.max(1, Math.min(365, Math.round(days)));
+    const note = adminNote.trim().slice(0, 200);
+
+    if (this.db) {
+      const payment = await this.db
+        .prepare('SELECT * FROM subscription_payments WHERE id = ? LIMIT 1')
+        .bind(paymentId)
+        .first<SubscriptionPaymentRecord>();
+      if (!payment) {
+        return { ok: false, code: 404, error: 'Subscription payment record not found.' };
+      }
+      if (payment.status !== 'pending') {
+        return { ok: false, code: 409, error: `This payment request was already ${payment.status}.` };
+      }
+
+      const nextStatus = decision === 'approve' ? 'approved' : 'rejected';
+      await this.db
+        .prepare('UPDATE subscription_payments SET status = ?, admin_note = ?, reviewed_at = ? WHERE id = ?')
+        .bind(nextStatus, note, now, paymentId)
+        .run();
+
+      let nextExpiresAt: string | null = null;
+      const user = await this.getUserById(payment.user_id);
+      if (user) {
+        if (decision === 'approve') {
+          nextExpiresAt = extendIsoByDays(user.plan_expires_at, safeDays);
+          await this.db
+            .prepare(
+              'UPDATE users SET plan_name = ?, plan_status = ?, plan_expires_at = ?, updated_at = ? WHERE id = ?'
+            )
+            .bind(payment.plan_name || DEFAULT_PLAN_NAME, 'active', nextExpiresAt, now, user.id)
+            .run();
+        } else {
+          const currentState = computeUserPlanState(user);
+          if (!currentState.is_active) {
+            await this.db
+              .prepare('UPDATE users SET plan_status = ?, updated_at = ? WHERE id = ?')
+              .bind('expired', now, user.id)
+              .run();
+          }
+          nextExpiresAt = user.plan_expires_at ?? null;
+        }
+      }
+
+      return {
+        ok: true,
+        payment: {
+          ...payment,
+          status: nextStatus,
+          admin_note: note,
+          reviewed_at: now,
+        },
+        plan_expires_at: nextExpiresAt,
+      };
+    }
+
+    const store = await getMemoryStore();
+    const payment = store.subscription_payments.find((p) => p.id === paymentId);
+    if (!payment) {
+      return { ok: false, code: 404, error: 'Subscription payment record not found.' };
+    }
+    if (payment.status !== 'pending') {
+      return { ok: false, code: 409, error: `This payment request was already ${payment.status}.` };
+    }
+
+    payment.status = decision === 'approve' ? 'approved' : 'rejected';
+    payment.admin_note = note;
+    payment.reviewed_at = now;
+
+    const user = store.users.find((u) => u.id === payment.user_id);
+    let nextExpiresAt: string | null = null;
+    if (user) {
+      if (decision === 'approve') {
+        nextExpiresAt = extendIsoByDays(user.plan_expires_at, safeDays);
+        user.plan_name = payment.plan_name || DEFAULT_PLAN_NAME;
+        user.plan_status = 'active';
+        user.plan_expires_at = nextExpiresAt;
+        user.updated_at = now;
+      } else {
+        const currentState = computeUserPlanState(user);
+        if (!currentState.is_active) {
+          user.plan_status = 'expired';
+          user.updated_at = now;
+        }
+        nextExpiresAt = user.plan_expires_at ?? null;
+      }
+    }
+
+    return { ok: true, payment, plan_expires_at: nextExpiresAt };
+  }
+
+  async extendMerchantPlan(
+    userId: string,
+    days = 30,
+    planName?: string
+  ): Promise<
+    | { ok: true; plan_name: string; plan_status: MerchantPlanStatus; plan_expires_at: string }
+    | { ok: false; code: number; error: string }
+  > {
+    const safeDays = Math.max(1, Math.min(365, Math.round(days)));
+    const now = nowIso();
+
+    if (this.db) {
+      const user = await this.getUserById(userId);
+      if (!user) {
+        return { ok: false, code: 404, error: 'Merchant not found.' };
+      }
+      const nextPlanName = (planName || '').trim() || user.plan_name || DEFAULT_PLAN_NAME;
+      const nextExpiresAt = extendIsoByDays(user.plan_expires_at, safeDays);
+      await this.db
+        .prepare(
+          'UPDATE users SET plan_name = ?, plan_status = ?, plan_expires_at = ?, updated_at = ? WHERE id = ?'
+        )
+        .bind(nextPlanName, 'active', nextExpiresAt, now, userId)
+        .run();
+      return {
+        ok: true,
+        plan_name: nextPlanName,
+        plan_status: 'active',
+        plan_expires_at: nextExpiresAt,
+      };
+    }
+
+    const store = await getMemoryStore();
+    const user = store.users.find((u) => u.id === userId);
+    if (!user) {
+      return { ok: false, code: 404, error: 'Merchant not found.' };
+    }
+    const nextPlanName = (planName || '').trim() || user.plan_name || DEFAULT_PLAN_NAME;
+    const nextExpiresAt = extendIsoByDays(user.plan_expires_at, safeDays);
+    user.plan_name = nextPlanName;
+    user.plan_status = 'active';
+    user.plan_expires_at = nextExpiresAt;
+    user.updated_at = now;
+    return {
+      ok: true,
+      plan_name: nextPlanName,
+      plan_status: 'active',
+      plan_expires_at: nextExpiresAt,
+    };
+  }
+
+  async expireMerchantPlan(
+    userId: string
+  ): Promise<{ ok: true } | { ok: false; code: number; error: string }> {
+    const now = nowIso();
+    if (this.db) {
+      const user = await this.getUserById(userId);
+      if (!user) {
+        return { ok: false, code: 404, error: 'Merchant not found.' };
+      }
+      await this.db
+        .prepare('UPDATE users SET plan_status = ?, plan_expires_at = ?, updated_at = ? WHERE id = ?')
+        .bind('expired', now, now, userId)
+        .run();
+      return { ok: true };
+    }
+
+    const store = await getMemoryStore();
+    const user = store.users.find((u) => u.id === userId);
+    if (!user) {
+      return { ok: false, code: 404, error: 'Merchant not found.' };
+    }
+    user.plan_status = 'expired';
+    user.plan_expires_at = now;
+    user.updated_at = now;
+    return { ok: true };
+  }
+
   async getAdminOverview(): Promise<AdminOverviewResponse> {
     const settings = await this.getGatewaySettings();
     if (this.db) {
       type FraudAttemptDbRow = Omit<FraudAttemptRecord, 'flagged'> & { flagged: number | boolean };
-      const [usersRes, keysRes, devicesRes, smsRes, invRes, blkRes, frdRes, bepRes] = await Promise.all([
-        this.db.prepare('SELECT * FROM users ORDER BY created_at DESC LIMIT 100').all<UserRecord>(),
-        this.db.prepare('SELECT * FROM api_keys ORDER BY created_at DESC LIMIT 200').all<ApiKeyRecord>(),
-        this.db.prepare('SELECT * FROM pay_devices ORDER BY last_heartbeat_at DESC LIMIT 100').all<PayDeviceRecord>(),
-        this.db.prepare('SELECT * FROM sms_logs ORDER BY received_at DESC LIMIT 100').all<SmsLogRecord>(),
-        this.db.prepare('SELECT * FROM invoices ORDER BY created_at DESC LIMIT 100').all<InvoiceRecord>(),
-        this.db.prepare('SELECT * FROM fraud_blacklist ORDER BY created_at DESC LIMIT 100').all<FraudBlacklistRecord>(),
-        this.db.prepare('SELECT * FROM fraud_attempts ORDER BY created_at DESC LIMIT 60').all<FraudAttemptDbRow>(),
-        this.db.prepare('SELECT * FROM used_bep20_txs ORDER BY verified_at DESC LIMIT 60').all<UsedBep20TxRecord>(),
+      const [usersRes, keysRes, devicesRes, smsRes, invRes, blkRes, frdRes, bepRes, subPayRes] = await Promise.all([
+        this.db.prepare('SELECT * FROM users ORDER BY created_at DESC LIMIT 100').all<UserRecord>().catch(() => ({ results: [] as UserRecord[], success: true, meta: {} })),
+        this.db.prepare('SELECT * FROM api_keys ORDER BY created_at DESC LIMIT 200').all<ApiKeyRecord>().catch(() => ({ results: [] as ApiKeyRecord[], success: true, meta: {} })),
+        this.db.prepare('SELECT * FROM pay_devices ORDER BY last_heartbeat_at DESC LIMIT 100').all<PayDeviceRecord>().catch(() => ({ results: [] as PayDeviceRecord[], success: true, meta: {} })),
+        this.db.prepare('SELECT * FROM sms_logs ORDER BY received_at DESC LIMIT 100').all<SmsLogRecord>().catch(() => ({ results: [] as SmsLogRecord[], success: true, meta: {} })),
+        this.db.prepare('SELECT * FROM invoices ORDER BY created_at DESC LIMIT 100').all<InvoiceRecord>().catch(() => ({ results: [] as InvoiceRecord[], success: true, meta: {} })),
+        this.db.prepare('SELECT * FROM fraud_blacklist ORDER BY created_at DESC LIMIT 100').all<FraudBlacklistRecord>().catch(() => ({ results: [] as FraudBlacklistRecord[], success: true, meta: {} })),
+        this.db.prepare('SELECT * FROM fraud_attempts ORDER BY created_at DESC LIMIT 60').all<FraudAttemptDbRow>().catch(() => ({ results: [] as FraudAttemptDbRow[], success: true, meta: {} })),
+        this.db.prepare('SELECT * FROM used_bep20_txs ORDER BY verified_at DESC LIMIT 60').all<UsedBep20TxRecord>().catch(() => ({ results: [] as UsedBep20TxRecord[], success: true, meta: {} })),
+        this.db
+          .prepare('SELECT * FROM subscription_payments ORDER BY created_at DESC LIMIT 80')
+          .all<SubscriptionPaymentRecord>()
+          .catch(() => ({ results: [] as SubscriptionPaymentRecord[], success: true, meta: {} })),
       ]);
 
       return this.buildAdminOverviewPayload(
-        usersRes.results,
-        keysRes.results,
-        devicesRes.results,
-        smsRes.results,
-        invRes.results,
-        blkRes.results,
-        frdRes.results.map((r: FraudAttemptDbRow): FraudAttemptRecord => ({ ...r, flagged: Boolean(r.flagged) })),
+        usersRes.results ?? [],
+        keysRes.results ?? [],
+        devicesRes.results ?? [],
+        smsRes.results ?? [],
+        invRes.results ?? [],
+        blkRes.results ?? [],
+        (frdRes.results ?? []).map((r: FraudAttemptDbRow): FraudAttemptRecord => ({ ...r, flagged: Boolean(r.flagged) })),
         settings,
-        bepRes.results
+        bepRes.results ?? [],
+        subPayRes.results ?? []
       );
     }
 
@@ -3772,7 +4352,8 @@ export class GatewayRepository {
       store.fraud_blacklist,
       store.fraud_attempts,
       settings,
-      store.used_bep20_txs
+      store.used_bep20_txs,
+      [...store.subscription_payments].sort((a, b) => b.created_at.localeCompare(a.created_at))
     );
   }
 
@@ -3785,8 +4366,10 @@ export class GatewayRepository {
     blacklist: FraudBlacklistRecord[],
     fraudAlerts: FraudAttemptRecord[],
     settings: GatewaySettingsRecord,
-    usedBep20Txs: UsedBep20TxRecord[]
+    usedBep20Txs: UsedBep20TxRecord[],
+    subPayments: SubscriptionPaymentRecord[]
   ): AdminOverviewResponse {
+    const userById = new Map(users.map((u) => [u.id, u]));
     const userMap = new Map(users.map((u) => [u.id, u.business_name || u.name]));
 
     const globalVerifiedBdt = invoices
@@ -3803,6 +4386,7 @@ export class GatewayRepository {
       const mInvoices = invoices.filter((i) => i.user_id === u.id);
       const mKeys = apiKeys.filter((k) => k.user_id === u.id);
       const mDevices = devices.filter((d) => d.user_id === u.id);
+      const planState = computeUserPlanState(u);
 
       const dailyVol = mInvoices
         .filter((i) => i.status === 'verified' && i.verified_at && isSameUtcDay(i.verified_at))
@@ -3813,6 +4397,11 @@ export class GatewayRepository {
         name: u.name,
         business_name: u.business_name,
         email: u.email,
+        plan_name: planState.plan_name,
+        plan_status: planState.plan_status,
+        effective_plan_status: planState.effective_status,
+        plan_expires_at: planState.plan_expires_at,
+        days_remaining: planState.days_remaining,
         daily_verified_bdt: Math.round(dailyVol * 100) / 100,
         api_requests_today: mKeys.reduce((acc, k) => acc + Number(k.requests_today || 0), 0),
         active_keys: mKeys.filter((k) => k.status === 'active').length,
@@ -3822,6 +4411,19 @@ export class GatewayRepository {
       };
     });
 
+    const subscriptionPayments: AdminSubscriptionPaymentRow[] = subPayments.map((p) => {
+      const owner = userById.get(p.user_id);
+      return {
+        ...p,
+        merchant_name: owner?.name || 'Merchant',
+        merchant_email: owner?.email || '',
+        business_name: owner?.business_name || owner?.name || 'Merchant',
+      };
+    });
+
+    const activeSubscriptions = merchants.filter((m) => m.effective_plan_status === 'active').length;
+    const pendingPlanPayments = subscriptionPayments.filter((p) => p.status === 'pending').length;
+
     return {
       totals: {
         global_verified_bdt: Math.round(globalVerifiedBdt * 100) / 100,
@@ -3829,6 +4431,8 @@ export class GatewayRepository {
         offline_devices: offlineDevices,
         unmatched_sms: unmatchedSms,
         total_merchants: users.length,
+        active_subscriptions: activeSubscriptions,
+        pending_plan_payments: pendingPlanPayments,
         total_api_requests: totalApiRequests,
         blacklist_count: blacklist.length,
         flagged_attempts: flaggedAttempts,
@@ -3851,6 +4455,7 @@ export class GatewayRepository {
           merchant_name: userMap.get(i.user_id) ?? 'Merchant',
         })),
       merchants,
+      subscription_payments: subscriptionPayments,
       blacklist,
       fraud_alerts: fraudAlerts,
     };

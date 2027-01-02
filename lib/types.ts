@@ -12,6 +12,10 @@ export type WebhookDeliveryStatus = 'delivered' | 'failed';
 
 export type BlacklistEntryType = 'sender' | 'trx_id';
 
+export type MerchantPlanStatus = 'active' | 'pending' | 'expired';
+
+export type SubscriptionPaymentStatus = 'pending' | 'approved' | 'rejected';
+
 export interface D1Meta {
   changes?: number;
   last_row_id?: number;
@@ -105,8 +109,41 @@ export interface UserRecord {
   rocket_number: string;
   webhook_url: string;
   webhook_secret: string;
+  plan_name?: string;
+  plan_status?: MerchantPlanStatus;
+  plan_expires_at?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface SubscriptionPaymentRecord {
+  id: string;
+  user_id: string;
+  plan_name: string;
+  provider: PaymentProvider;
+  amount_bdt: number;
+  trx_id: string;
+  sender_number: string;
+  status: SubscriptionPaymentStatus;
+  admin_note: string;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface MerchantSubscriptionSummary {
+  plan_name: string;
+  plan_status: MerchantPlanStatus;
+  effective_status: MerchantPlanStatus;
+  is_active: boolean;
+  plan_expires_at: string | null;
+  days_remaining: number;
+  monthly_price_bdt: number;
+  payment_numbers: {
+    bkash: string;
+    nagad: string;
+    rocket: string;
+  };
+  recent_payments: SubscriptionPaymentRecord[];
 }
 
 export interface ApiKeyRecord {
@@ -339,6 +376,7 @@ export interface MerchantDashboardStats {
 
 export interface MerchantOverviewResponse {
   merchant: Omit<UserRecord, 'webhook_secret'> & { webhook_secret_preview: string };
+  subscription: MerchantSubscriptionSummary;
   stats: MerchantDashboardStats;
   site_revenues: SiteRevenueSummary[];
   api_keys: Array<Omit<ApiKeyRecord, 'key_hash'>>;
@@ -355,12 +393,23 @@ export interface AdminMerchantSummary {
   name: string;
   business_name: string;
   email: string;
+  plan_name: string;
+  plan_status: MerchantPlanStatus;
+  effective_plan_status: MerchantPlanStatus;
+  plan_expires_at: string | null;
+  days_remaining: number;
   daily_verified_bdt: number;
   api_requests_today: number;
   active_keys: number;
   online_devices: number;
   total_devices: number;
   created_at: string;
+}
+
+export interface AdminSubscriptionPaymentRow extends SubscriptionPaymentRecord {
+  merchant_name: string;
+  merchant_email: string;
+  business_name: string;
 }
 
 export interface AdminOverviewResponse {
@@ -370,6 +419,8 @@ export interface AdminOverviewResponse {
     offline_devices: number;
     unmatched_sms: number;
     total_merchants: number;
+    active_subscriptions: number;
+    pending_plan_payments: number;
     total_api_requests: number;
     blacklist_count: number;
     flagged_attempts: number;
@@ -381,6 +432,7 @@ export interface AdminOverviewResponse {
   sms_queue: Array<SmsLogRecord & { merchant_name: string }>;
   pending_invoices: Array<InvoiceRecord & { merchant_name: string }>;
   merchants: AdminMerchantSummary[];
+  subscription_payments: AdminSubscriptionPaymentRow[];
   blacklist: FraudBlacklistRecord[];
   fraud_alerts: FraudAttemptRecord[];
 }
@@ -413,6 +465,8 @@ export interface ApkBuildStateRecord {
 export interface ApkStatusResponse {
   ok: boolean;
   configured: boolean;
+  missing_env_vars?: string[];
+  bridge_host?: string;
   base_url: string;
   brand_key_configured: boolean;
   brand_key_masked: string;
