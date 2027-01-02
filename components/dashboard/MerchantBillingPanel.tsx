@@ -58,19 +58,19 @@ export default function MerchantBillingPanel({
     accent: string;
   }> = [
     {
-      key: 'bkash',
+      key: 'bkash' as PaymentProvider,
       label: 'bKash Personal',
       number: subscription.payment_numbers.bkash,
       accent: 'text-pink-400',
     },
     {
-      key: 'nagad',
+      key: 'nagad' as PaymentProvider,
       label: 'Nagad Personal',
       number: subscription.payment_numbers.nagad,
       accent: 'text-orange-400',
     },
     {
-      key: 'rocket',
+      key: 'rocket' as PaymentProvider,
       label: 'Rocket Personal',
       number: subscription.payment_numbers.rocket,
       accent: 'text-violet-400',
